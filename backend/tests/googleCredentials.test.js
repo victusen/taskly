@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, test } from "node:test";
 
 import {
   decryptJson,
   encryptJson,
+  hashVerificationCode,
+  verifyVerificationCode,
 } from "../utils/credentialCrypto.js";
 import { createGoogleAuthorizationUrl } from "../services/googleOAuthService.js";
 
@@ -54,6 +57,17 @@ test("credential decryption rejects a modified authentication tag", () => {
   encrypted.authTag = tag.toString("base64");
 
   assert.throws(() => decryptJson(encrypted));
+});
+
+test("verification codes use a keyed digest rather than a plain six-digit hash", () => {
+  const hash = hashVerificationCode("123456");
+
+  assert.match(hash, /^[a-f0-9]{64}$/);
+  assert.notEqual(hash, createHash("sha256").update("123456").digest("hex"));
+  assert.notEqual(hash, hashVerificationCode("654321"));
+  assert.equal(verifyVerificationCode("123456", hash), true);
+  assert.equal(verifyVerificationCode("654321", hash), false);
+  assert.equal(verifyVerificationCode("123456", "malformed"), false);
 });
 
 test("Google Sheets OAuth is independent of Gmail and prompts for account selection", () => {

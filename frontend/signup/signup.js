@@ -1,12 +1,25 @@
-import { signUp, signInWithGoogle, signInWithFacebook, signInWithX } from "../scripts/auth/auth.js";
+import {
+  signUp,
+  signInWithGoogle,
+  signInWithFacebook,
+  signInWithX,
+  getAuthRedirectUrl,
+  setAuthReturnToFromUrl,
+} from "../scripts/auth/auth.js";
 import { getCurrentSession } from "../scripts/auth/session.js";
 import { showToast } from "../scripts/ui/toast.js";
 
 const form = document.getElementById("signup-form");
 
+setAuthReturnToFromUrl();
+const postAuthRedirectUrl = getAuthRedirectUrl({ consume: false });
+
 void getCurrentSession()
   .then((session) => {
-    if (session) window.location.replace("/dashboard");
+    if (session) {
+      getAuthRedirectUrl();
+      window.location.replace(postAuthRedirectUrl);
+    }
   })
   .catch((error) => console.warn("[SIGNUP] Could not check the existing session:", error));
 
@@ -55,8 +68,9 @@ form?.addEventListener("submit", async (event) => {
     );
     if (result.session) {
       showToast("success", "Account created successfully! Redirecting...");
+      getAuthRedirectUrl();
       setTimeout(() => {
-        window.location.replace("/dashboard");
+        window.location.replace(postAuthRedirectUrl);
       }, 400);
     } else {
       showToast("info", "Check your email to confirm your account.");

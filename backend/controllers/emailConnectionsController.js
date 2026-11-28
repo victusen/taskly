@@ -7,8 +7,8 @@ import {
 import { assertPublicHost } from "../utils/networkGuard.js";
 
 
-const EMAIL_REGEX =
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ALLOWED_SMTP_PORTS = new Set([
   25,
@@ -21,7 +21,7 @@ export async function createEmailConnection(req, res) {
   try {
     const {
       projectId,
-      emailAddress,
+      connectionId,
       host,
       port,
       secure,
@@ -29,12 +29,9 @@ export async function createEmailConnection(req, res) {
       password,
     } = req.body;
 
-    if (
-      typeof emailAddress !== "string" ||
-      !EMAIL_REGEX.test(emailAddress.trim())
-    ) {
+    if (typeof connectionId !== "string" || !UUID_PATTERN.test(connectionId)) {
       return res.status(400).json({
-        message: "A valid sender email address is required.",
+        message: "Verify your sending mailbox before connecting SMTP.",
       });
     }
 
@@ -100,9 +97,7 @@ export async function createEmailConnection(req, res) {
       await createCustomSmtpConnection({
         userId: req.user.id,
         projectId,
-
-        emailAddress:
-          emailAddress.trim().toLowerCase(),
+        connectionId,
 
         host: host.trim().toLowerCase(),
 

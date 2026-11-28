@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { buildRawMessage, createRecipientMessages } from "../services/sendService.js";
+import { buildVerificationCodeMessage } from "../services/verificationCodeEmailService.js";
 
 test("manual schedule recipients become individual messages with repeated copy recipients", () => {
   const messages = createRecipientMessages({
@@ -46,4 +47,20 @@ test("Gmail raw messages contain From and To plus only populated Cc and Bcc head
     bodyType: "text",
   });
   assert.match(Buffer.from(withBcc, "base64url").toString("utf8"), /^Bcc: archive@example\.com\r\n/m);
+});
+
+test("mailbox verification messages identify Bzade and include the one-time code", () => {
+  const raw = buildVerificationCodeMessage({
+    emailAddress: "hello@example.com",
+    userName: "Ada Lovelace",
+    code: "123456",
+  });
+  const message = Buffer.from(raw, "base64url").toString("utf8");
+
+  assert.match(message, /^From: "no-reply" <usenvictor40@gmail\.com>\r\n/m);
+  assert.match(message, /^To: hello@example\.com\r\n/m);
+  assert.match(message, /^Reply-To: Victor@bzade\.app\r\n/m);
+  assert.match(message, /^Subject: \[Bzade\] Confirm Your Custom Email Domain\r\n/m);
+  assert.match(message, /Verification code:\r?\n\r?\n123456/);
+  assert.doesNotMatch(message, /password may be compromised|unrecognized device/i);
 });

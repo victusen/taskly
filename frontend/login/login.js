@@ -5,7 +5,9 @@ import {
   signInWithGoogle,
   signInWithFacebook,
   signInWithX,
-  resetPassword
+  resetPassword,
+  getAuthRedirectUrl,
+  setAuthReturnToFromUrl,
 } from '../scripts/auth/auth.js';
 
 const form = document.querySelector('form');
@@ -14,9 +16,15 @@ const facebookButton = document.querySelector('#facebook')
 const googleButton = document.querySelector('#google')
 const xButton = document.querySelector('#X')
 
+setAuthReturnToFromUrl();
+const postAuthRedirectUrl = getAuthRedirectUrl({ consume: false });
+
 void getCurrentSession()
   .then((session) => {
-    if (session) window.location.replace("/dashboard");
+    if (session) {
+      getAuthRedirectUrl();
+      window.location.replace(postAuthRedirectUrl);
+    }
   })
   .catch((error) => console.warn("[LOGIN] Could not check the existing session:", error));
 
@@ -85,8 +93,9 @@ form.addEventListener('submit', async (event) => {
     } catch (_) {}
 
     showToast('success', 'Signed in successfully. Redirecting...');
+    getAuthRedirectUrl();
     setTimeout(() => {
-      window.location.replace('/dashboard');
+      window.location.replace(postAuthRedirectUrl);
     }, 400);
   } catch (error) {
     showToast('error', error.message || 'Invalid email or password.');

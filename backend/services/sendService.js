@@ -31,7 +31,7 @@ function formatFromHeader(emailAddress, senderName) {
   return `${phrase} <${emailAddress}>`;
 }
 
-export function buildRawMessage({ from, fromName, recipients, cc = [], bcc = [], subject, body, bodyType }) {
+export function buildRawMessage({ from, fromName, recipients, cc = [], bcc = [], replyTo, subject, body, bodyType }) {
   const to = recipients.join(", ");
   const contentType = bodyType === "html" ? "text/html" : "text/plain";
   const headers = [
@@ -40,6 +40,7 @@ export function buildRawMessage({ from, fromName, recipients, cc = [], bcc = [],
   ];
   if (cc.length) headers.push(`Cc: ${cc.join(", ")}`);
   if (bcc.length) headers.push(`Bcc: ${bcc.join(", ")}`);
+  if (replyTo) headers.push(`Reply-To: ${replyTo}`);
   headers.push(
     `Subject: ${subject}`,
     `MIME-Version: 1.0`,

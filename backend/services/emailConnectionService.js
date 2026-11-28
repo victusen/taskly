@@ -29,13 +29,20 @@ export async function assertProjectCanConnect(userId, projectId) {
   if (data?.status === "active") {
     throw new EmailConnectionError(409, "CONNECTION_EXISTS", "This project already has a mail account.");
   }
+  if (data?.status === "unverified") {
+    throw new EmailConnectionError(
+      409,
+      "CONNECTION_PENDING",
+      "Finish or wait for the pending SMTP verification before connecting another mail account.",
+    );
+  }
   return data;
 }
 
 export async function createCustomSmtpConnection({
   userId,
   projectId,
-  emailAddress,
+  connectionId,
   host,
   port,
   secure,
@@ -44,54 +51,75 @@ export async function createCustomSmtpConnection({
 }) {
   await assertOwnedProject(userId, projectId);
 
-  const encryptedPassword = encryptJson({
-    host,
-    port,
-    secure,
-    username,
-    password,
-  });
-
-  const { data: existing, error: existingError } = await supabase
+  const updatedAfter = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const { data: pendingConnection, error: pendingError } = await supabase
     .from("email_connections")
-    .select("id, status")
+    .select("id, email_address")
+    .eq("id", connectionId)
     .eq("project_id", projectId)
+    .eq("provider", "custom")
+    .eq("connection_type", "smtp")
+    .eq("status", "unverified")
+    .is("verification_code_hash", null)
+    .gt("updated_at", updatedAfter)
     .maybeSingle();
-  if (existingError) throw existingError;
-  if (existing?.status === "active") {
-    throw new EmailConnectionError(409, "CONNECTION_EXISTS", "This project already has a mail account.");
+  if (pendingError) throw pendingError;
+  if (!pendingConnection) {
+    const { data: current, error: currentError } = await supabase
+      .from("email_connections")
+      .select("id, status, updated_at")
+      .eq("id", connectionId)
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (currentError) throw currentError;
+    if (
+      current?.status === "unverified" &&
+      Date.parse(current.updated_at) <= Date.now() - 10 * 60 * 1000
+    ) {
+      const { error: expireError } = await supabase
+        .from("email_connections")
+        .update({ status: "expired", verification_code_hash: null, credentials: null })
+        .eq("id", connectionId)
+        .eq("project_id", projectId)
+        .eq("status", "unverified");
+      if (expireError) throw expireError;
+      throw new EmailConnectionError(
+        410,
+        "VERIFICATION_EXPIRED",
+        "The mailbox verification expired. Request a new code and try again.",
+      );
+    }
+    throw new EmailConnectionError(
+      409,
+      "VERIFICATION_REQUIRED",
+      "Enter a valid mailbox verification code before saving SMTP settings.",
+    );
   }
 
-  const query = existing
-    ? supabase
-      .from("email_connections")
-      .update({
-        provider: "custom",
-        connection_type: "smtp",
-        email_address: emailAddress,
-        credentials: encryptedPassword,
-        status: "active",
-      })
-      .eq("id", existing.id)
-    : supabase
-      .from("email_connections")
-      .insert({
-        project_id: projectId,
-        provider: "custom",
-        connection_type: "smtp",
-        email_address: emailAddress,
-        credentials: encryptedPassword,
-        status: "active",
-      });
-
-  const { data, error } = await query
+  const credentials = encryptJson({ host, port, secure, username, password });
+  const { data, error } = await supabase
+    .from("email_connections")
+    .update({
+      credentials,
+      status: "active",
+      verification_code_hash: null,
+    })
+    .eq("id", connectionId)
+    .eq("project_id", projectId)
+    .eq("status", "unverified")
+    .is("verification_code_hash", null)
+    .gt("updated_at", updatedAfter)
     .select("id, project_id, provider, connection_type, email_address, status, created_at")
-    .single();
+    .maybeSingle();
 
-  if (error) {
-    throw error;
+  if (error) throw error;
+  if (!data) {
+    throw new EmailConnectionError(
+      409,
+      "VERIFICATION_REQUIRED",
+      "The mailbox verification expired. Request a new code and try again.",
+    );
   }
-
   return data;
 }
 
@@ -166,6 +194,7 @@ export async function createGoogleConnection({
         email_address: email,
         credentials: encrypted,
         status: "active",
+        verification_code_hash: null,
       })
       .eq("id", existing.id)
     : supabase

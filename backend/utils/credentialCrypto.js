@@ -91,6 +91,29 @@ export function decryptJson(payload) {
   return JSON.parse(plaintext);
 }
 
+export function hashVerificationCode(code) {
+  const key = getEncryptionKey();
+  const hashKey = crypto
+    .createHmac("sha256", key)
+    .update("bzade:smtp-verification-code:v1")
+    .digest();
+
+  return crypto
+    .createHmac("sha256", hashKey)
+    .update(code, "utf8")
+    .digest("hex");
+}
+
+export function verifyVerificationCode(code, storedHash) {
+  if (typeof storedHash !== "string" || !/^[a-f0-9]{64}$/i.test(storedHash)) {
+    return false;
+  }
+  return crypto.timingSafeEqual(
+    Buffer.from(hashVerificationCode(code), "hex"),
+    Buffer.from(storedHash, "hex"),
+  );
+}
+
 export function hashState(state) {
   return crypto
     .createHash("sha256")
