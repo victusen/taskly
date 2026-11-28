@@ -14,9 +14,10 @@ import { getDashboardScheduleMetrics } from "../scripts/api/dashboardMetrics.js"
 window.bzShowAudiences = () => showToast("info", "Audiences are coming soon. Track subscriber segments here.");
 window.bzShowTeam = () => showToast("info", "Coming soon. Invite collaborators to your projects.");
 
+const API_PROJECTS_SOON_MESSAGE = "API connections are still in the works. We'll notify you when they're ready.";
 const NAV_TOAST_MESSAGES = {
   notifications: "Coming soon.",
-  "api-keys": "You will be able to create API project soon.",
+  "api-keys": API_PROJECTS_SOON_MESSAGE,
 };
 
 document.addEventListener("click", (event) => {
@@ -485,7 +486,7 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
     .map(
       (p) =>
         `<a href="/schedules?project=${encodeURIComponent(p.id)}" class="nav-item sub-item">${escapeHtml(
-          p.project_name || p.business_name || "Untitled Project"
+          p.project_name || "Untitled Project"
         )}</a>`
     )
     .join("");
@@ -502,9 +503,11 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
 
   // Render Dynamic Project Cards with 3-dots top right
   if (projectListEl) {
+    projectListEl.style.setProperty("--project-columns", String(Math.min(activeProjects.length, 3)));
     projectListEl.innerHTML = activeProjects
       .map((p) => {
-        const pName = p.project_name || p.business_name || "Untitled Project";
+        const pName = p.project_name || "Untitled Project";
+        const businessName = String(p.business_name || "").trim();
         const count = 0;
         return `
           <div class="proj-card-wrapper" data-project-id="${escapeHtml(p.id)}">
@@ -512,7 +515,7 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
               <div class="projs">
                 <div style="padding-right: 28px;">
                   <h4 class="title">${escapeHtml(pName)}</h4>
-                  ${p.business_name && p.business_name !== pName ? `<p style="font-size: 13px; color: #6b7280; margin-top: 4px;">${escapeHtml(p.business_name)}</p>` : ""}
+                  ${businessName ? `<p style="font-size: 13px; color: #6b7280; margin-top: 4px;">${escapeHtml(businessName)}</p>` : ""}
                 </div>
                 <p class="project-tag" data-project-info aria-live="polite">Open this project to view schedules.</p>
               </div>
@@ -770,6 +773,10 @@ function closeModal() {
 
 function showProjectCreationStep(type, button) {
   if (isCreatingBusiness || !projectTypeStep || !projectCreateStep) return;
+  if (type === "api") {
+    showToast("info", API_PROJECTS_SOON_MESSAGE);
+    return;
+  }
   selectedProjectType = type;
   projectTypeButtons.forEach((option) => {
     const selected = option === button;
@@ -828,11 +835,6 @@ if (onboardingParams.get("createProject") === "true") {
 }
 
 form?.elements.project_name.addEventListener("input", (event) => {
-  form.elements.business_name.setCustomValidity("");
-  if (event.currentTarget.value.trim()) event.currentTarget.setCustomValidity("");
-});
-form?.elements.business_name.addEventListener("input", (event) => {
-  form.elements.project_name.setCustomValidity("");
   if (event.currentTarget.value.trim()) event.currentTarget.setCustomValidity("");
 });
 
@@ -846,19 +848,17 @@ form?.addEventListener("submit", async (event) => {
   const enteredProjectName = form.elements.project_name.value.trim();
   const enteredBusinessName = form.elements.business_name.value.trim();
   const projectNameField = form.elements.project_name;
-  const businessNameField = form.elements.business_name;
 
-  if (!enteredProjectName && !enteredBusinessName) {
-    projectNameField.setCustomValidity("Enter a project name or a business name.");
+  if (!enteredProjectName) {
+    projectNameField.setCustomValidity("Enter a project name.");
     projectNameField.reportValidity();
     return;
   }
 
   projectNameField.setCustomValidity("");
-  businessNameField.setCustomValidity("");
   const projectInput = {
-    project_name: enteredProjectName || enteredBusinessName,
-    business_name: enteredProjectName && enteredBusinessName ? enteredBusinessName : "",
+    project_name: enteredProjectName,
+    business_name: enteredBusinessName,
     project_type: selectedProjectType,
   };
   await createBusiness(projectInput);
@@ -868,17 +868,15 @@ async function createBusiness(input) {
   if (!input || isCreatingBusiness) return;
   const enteredProjectName = String(input.project_name || "").trim();
   const enteredBusinessName = String(input.business_name || "").trim();
-  if (!enteredProjectName && !enteredBusinessName) {
+  if (!enteredProjectName) {
     form.hidden = false;
-    form.elements.project_name.setCustomValidity("Enter a project name or a business name.");
+    form.elements.project_name.setCustomValidity("Enter a project name.");
     form.elements.project_name.reportValidity();
     return;
   }
-  const projectName = enteredProjectName || enteredBusinessName;
-  const businessName = enteredProjectName && enteredBusinessName ? enteredBusinessName : "";
   input = {
-    project_name: projectName,
-    business_name: businessName,
+    project_name: enteredProjectName,
+    business_name: enteredBusinessName,
     project_type: input.project_type || "email",
   };
   isCreatingBusiness = true;

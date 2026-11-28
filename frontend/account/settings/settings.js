@@ -73,7 +73,7 @@ function renderTeamMembers(error = null) {
   }
 
   const projectRows = settingsProjects.map((project) => {
-    const name = project.project_name || project.business_name || "Untitled Project";
+    const name = project.project_name || "Untitled Project";
     const role = String(project.role || "Owner").replace(/^./, (letter) => letter.toUpperCase());
     const href = `/schedules?project=${encodeURIComponent(project.id)}`;
     return `
@@ -129,7 +129,7 @@ async function loadProjectNavigation() {
     }
 
     const projectLinks = activeProjects.map((project) => {
-      const name = project.project_name || project.business_name || "Untitled Project";
+      const name = project.project_name || "Untitled Project";
       return `<a class="nav-item sub-item" href="/schedules?project=${encodeURIComponent(project.id)}">${escapeHtml(name)}</a>`;
     }).join("");
     subNavs.forEach((nav) => {

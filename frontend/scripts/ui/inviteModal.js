@@ -383,7 +383,7 @@ export function initInviteModal(options = {}) {
         for (const p of projects) {
           const opt = document.createElement("option");
           opt.value = p.id;
-          opt.textContent = p.project_name || p.business_name || "Project";
+          opt.textContent = p.project_name || "Project";
           projectSelect.appendChild(opt);
         }
       } catch (e) {

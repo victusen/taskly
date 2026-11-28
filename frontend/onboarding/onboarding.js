@@ -1,9 +1,11 @@
 import { supabase } from "../scripts/auth/auth.js";
 import { getCurrentSession } from "../scripts/auth/session.js";
 import { addProject, loadProjects } from "../scripts/data/source.js";
+import { showToast } from "../scripts/ui/toast.js";
 
 const STATE_KEY_PREFIX = "bzade_onboarding:";
 const ONBOARDING_PATH = "/onboarding";
+const API_PROJECTS_SOON_MESSAGE = "API connections are still in the works. We'll notify you when they're ready.";
 const onboardingState = {
   fullName: "",
   useCase: "",
@@ -83,6 +85,7 @@ function restoreDraft() {
     for (const key of Object.keys(onboardingState)) {
       if (typeof saved[key] === typeof onboardingState[key]) onboardingState[key] = saved[key];
     }
+    if (onboardingState.projectType === "api") onboardingState.projectType = null;
   } catch (error) {
     console.warn("Could not restore onboarding progress from this browser session.", error);
   }
@@ -115,6 +118,10 @@ function populateTimezoneOptions() {
 }
 
 function setProjectType(button) {
+  if (button.dataset.projectType === "api") {
+    showToast("info", API_PROJECTS_SOON_MESSAGE);
+    return;
+  }
   projectOptions.forEach((option) => {
     const selected = option === button;
     option.classList.toggle("selected", selected);
@@ -245,6 +252,13 @@ async function finishOnboarding(event) {
     stepErrors[2].textContent = "Go back and select a project type.";
     return;
   }
+  if (onboardingState.projectType === "api") {
+    onboardingState.projectType = null;
+    saveDraft();
+    showToast("info", API_PROJECTS_SOON_MESSAGE);
+    showStep(2);
+    return;
+  }
   if (!onboardingState.projectName) {
     projectNameInput.setCustomValidity("Enter a project name.");
     projectNameInput.reportValidity();
@@ -252,12 +266,6 @@ async function finishOnboarding(event) {
     return;
   }
   projectNameInput.setCustomValidity("");
-  if (!onboardingState.businessName) {
-    businessNameInput.setCustomValidity("Enter your business name.");
-    businessNameInput.reportValidity();
-    businessNameInput.focus();
-    return;
-  }
   businessNameInput.setCustomValidity("");
 
   saveDraft();

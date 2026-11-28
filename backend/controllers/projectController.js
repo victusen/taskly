@@ -60,9 +60,7 @@ export const projectController = {
       const enteredBusinessName = typeof req.body?.business_name === "string" ? req.body.business_name.trim() : "";
       const projectType = req.body?.project_type ?? "email";
       const fieldErrors = {};
-      if (!enteredProjectName && !enteredBusinessName) {
-        fieldErrors.project_name = "Enter a project name or a business name.";
-      }
+      if (!enteredProjectName) fieldErrors.project_name = "Enter a project name.";
       if (enteredProjectName.length > 120) fieldErrors.project_name = "Project name must be no more than 120 characters.";
       if (enteredBusinessName.length > 120) fieldErrors.business_name = "Business name must be no more than 120 characters.";
       if (typeof projectType !== "string" || !PROJECT_TYPES.has(projectType)) {
@@ -72,8 +70,8 @@ export const projectController = {
         return fail(res, 400, "VALIDATION_FAILED", "Check the highlighted fields.", fieldErrors);
       }
 
-      const projectName = enteredProjectName || enteredBusinessName;
-      const businessName = enteredProjectName && enteredBusinessName ? enteredBusinessName : "";
+      const projectName = enteredProjectName;
+      const businessName = enteredBusinessName;
       const { allowed, limit } = await assertUnderProjectLimit(req.user.id);
       if (!allowed) {
         return fail(res, 403, "PLAN_LIMIT_REACHED", projectLimitMessage(limit));

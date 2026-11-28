@@ -349,7 +349,7 @@
       padding: 0; border: 0; border-radius: 50%; background: transparent; color: #6b7280; cursor: pointer;
     }
     .free-plan-banner-dismiss svg { width: 14px; height: 14px; }
-    .project-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .project-list { display: grid; grid-template-columns: repeat(var(--project-columns, 3), minmax(0, 1fr)); gap: 20px; }
     .project-list > a { display: block; width: 100%; min-width: 0; }
     .projs {
       width: 100%; height: 100%; padding: 15px; border: 1px solid grey;
@@ -984,13 +984,13 @@
       </div>
       <div class="project-create-step" id="project-create-step" hidden>
         <form id="business-form">
-          <label class="business-field-label">Project Name <span style="font-weight: 400; color: #6b7280;">(optional)</span>
-            <input class="business-field-input" type="text" name="project_name" placeholder="e.g. Customer Welcome Campaign" autocomplete="off">
+          <label class="business-field-label">Project Name
+            <input class="business-field-input" type="text" name="project_name" maxlength="120" placeholder="e.g. Customer Welcome Campaign" autocomplete="off" required>
           </label>
           <label class="business-field-label">Business Name <span style="font-weight: 400; color: #6b7280;">(optional)</span>
-            <input class="business-field-input" type="text" name="business_name" placeholder="e.g. Acme Corporation" autocomplete="off">
+            <input class="business-field-input" type="text" name="business_name" maxlength="120" placeholder="e.g. Acme Corporation" autocomplete="off">
           </label>
-          <p style="font-size: 13px; margin-top: 16px;">Enter a project name, a business name, or both. Each project has its own mail account.</p>
+          <p style="font-size: 13px; margin-top: 16px;">Give your project a name. Business name is optional. Each project has its own mail account.</p>
           <button type="submit">Create project</button>
         </form>
       </div>

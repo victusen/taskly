@@ -639,7 +639,7 @@ function validateCurrentSheetPlan(subject, body) {
 }
 
 window.bzComposer = window.bzComposer || {};
-window.bzComposer.getProjectName = () => currentProject?.project_name || currentProject?.business_name || "";
+window.bzComposer.getProjectName = () => currentProject?.project_name || "";
 window.bzComposer.openSheetPicker = openSheetPicker;
 window.bzComposer.getSheetPlan = () => sheetPlan ? JSON.parse(JSON.stringify(sheetPlan)) : null;
 window.bzComposer.setSheetPlan = setSheetPlan;
@@ -1370,7 +1370,7 @@ mailAccountBtn?.addEventListener("click", () => {
   }
   openConnectModal({
     projectId,
-    projectName: currentProject?.project_name || currentProject?.business_name || "",
+    projectName: currentProject?.project_name || "",
   });
 });
 
@@ -1483,15 +1483,13 @@ async function updateProjectUI(project) {
       container.innerHTML = "";
       for (const p of allProjects) {
         const isCurrent = p.id === (project?.id || projectId);
-        const projectName = p.project_name || p.business_name || "Untitled Project";
+        const projectName = p.project_name || "Untitled Project";
         const item = el("a", `nav-item ${isCurrent ? "active" : ""}`);
         item.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"/><path d="M3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5"/></svg><span>${esc(projectName)}</span>`;
         item.href = `/schedules?project=${encodeURIComponent(p.id)}`;
         item.style.padding = "6px 10px";
         item.style.fontSize = "13px";
-        item.title = p.business_name && p.business_name !== projectName
-          ? `${projectName} \u2014 ${p.business_name}`
-          : projectName;
+        item.title = projectName;
         item.setAttribute("aria-label", item.title);
         container.appendChild(item);
       }
@@ -1975,7 +1973,7 @@ connectGmailBtn?.addEventListener("click", () => {
   }
   openConnectModal({
     projectId,
-    projectName: currentProject?.project_name || currentProject?.business_name || "",
+    projectName: currentProject?.project_name || "",
   });
 });
 
@@ -2219,7 +2217,7 @@ async function init() {
   const settingsDeleteBtn = document.getElementById("settings-delete-btn");
 
   function openSettings() {
-    const pName = currentProject?.project_name || currentProject?.business_name || "Active Project";
+    const pName = currentProject?.project_name || "Active Project";
     if (settingsActiveName) settingsActiveName.textContent = pName;
     if (settingsModal) settingsModal.style.display = "flex";
   }
@@ -2229,7 +2227,7 @@ async function init() {
   }
 
   function openDeleteModal() {
-    const pName = currentProject?.project_name || currentProject?.business_name || "Active Project";
+    const pName = currentProject?.project_name || "Active Project";
     if (deleteModalName) deleteModalName.textContent = pName;
     if (deleteModal) deleteModal.style.display = "flex";
   }

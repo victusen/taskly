@@ -247,7 +247,7 @@ async function loadBillingProjects() {
       .map(
         (p) =>
           `<a href="/schedules?project=${encodeURIComponent(p.id)}" class="nav-item sub-item">${escapeHtml(
-            p.project_name || p.business_name || "Untitled Project"
+            p.project_name || "Untitled Project"
           )}</a>`
       )
       .join("");
@@ -265,8 +265,7 @@ async function loadBillingProjects() {
         .map((p) => {
           const sCount = p.schedule_count ?? 0;
           totalSchedules += sCount;
-          const pName = p.project_name || p.business_name || "Untitled Project";
-          const bName = p.business_name || "";
+          const pName = p.project_name || "Untitled Project";
 
           return `
             <tr>
@@ -274,7 +273,6 @@ async function loadBillingProjects() {
                 <div style="font-weight: 600; color: #111827;">${escapeHtml(pName)}</div>
                 <div style="font-size: 11px; color: #9ca3af;">ID: ${escapeHtml(p.id)}</div>
               </td>
-              <td>${escapeHtml(bName)}</td>
               <td>
                 <span style="font-weight: 600; color: #111827;">${sCount}</span>
                 <span style="font-size: 12px; color: #6b7280;"> active</span>
