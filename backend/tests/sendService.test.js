@@ -57,7 +57,7 @@ test("mailbox verification messages identify Bzade and include the one-time code
   });
   const message = Buffer.from(raw, "base64url").toString("utf8");
 
-  assert.match(message, /^From: "no-reply" <usenvictor40@gmail\.com>\r\n/m);
+  assert.match(message, /^From: "no-reply" <usenvictor599@gmail\.com>\r\n/m);
   assert.match(message, /^To: hello@example\.com\r\n/m);
   assert.match(message, /^Reply-To: Victor@bzade\.app\r\n/m);
   assert.match(message, /^Subject: \[Bzade\] Confirm Your Custom Email Domain\r\n/m);

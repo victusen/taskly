@@ -6,7 +6,7 @@ import { getGoogleAccount } from "./googleOAuthService.js";
 import { buildRawMessage } from "./sendService.js";
 
 const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
-const SENDER_EMAIL = "usenvictor40@gmail.com";
+const SENDER_EMAIL = "usenvictor599@gmail.com";
 const SENDER_NAME = "no-reply";
 const REPLY_TO_EMAIL = "Victor@bzade.app";
 const SUBJECT = "[Bzade] Confirm Your Custom Email Domain";
