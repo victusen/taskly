@@ -72,7 +72,7 @@
     }
 
     .smtp-panel {
-      width: min(100%, 380px);
+      width: min(100%, 520px);
       display: flex;
       flex-direction: column;
       align-items: stretch;
@@ -91,7 +91,7 @@
 
     .smtp-intro {
       margin: 0 auto 26px;
-      max-width: 340px;
+      max-width: 480px;
       color: #626262;
       text-align: center;
       font-size: 14px;
@@ -187,7 +187,16 @@
     }
 
     .primary-button:hover:not(:disabled) { background: #1d4ed8; }
-    .primary-button:disabled { cursor: wait; opacity: .7; }
+    .primary-button:disabled { cursor: not-allowed; opacity: .55; }
+    .primary-button.resend-button {
+      margin-top: 10px;
+      border: 1px solid #e5e7eb;
+      border-radius: 0;
+      background: #f3f4f6;
+      color: #4b5563;
+    }
+    .primary-button.resend-button:hover:not(:disabled) { background: #e5e7eb; }
+    .primary-button.resend-button:focus-visible { outline: 2px solid #9ca3af; outline-offset: 2px; }
 
     .account-prompt {
       margin: 22px 0 0;
@@ -277,7 +286,7 @@
     .eye-toggle:hover { color: #111; }
 
     .legal-links {
-      max-width: 380px;
+      max-width: 520px;
       margin: 32px 0 0;
       text-align: center;
       color: #777;
@@ -308,7 +317,7 @@
   <main class="smtp-main">
     <section class="smtp-panel" id="domain-step" aria-labelledby="page-title">
       <h1 id="page-title">Connect your domain</h1>
-      <p class="smtp-intro">Verify a sending mailbox on your domain. We’ll email a confirmation link to that address.</p>
+      <p class="smtp-intro">Enter the mailbox you want to send from. We’ll email a verification code.</p>
       <p class="smtp-message" id="domain-message" role="status" aria-live="polite" hidden></p>
 
       <form class="smtp-form" id="domain-form">
@@ -330,7 +339,7 @@
           <span>I confirm this is an active sending mailbox on a domain I control, and I agree to Bzade’s <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and <a href="/privacy-policy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
         </label>
 
-        <button class="primary-button" id="send-confirmation" type="submit">Continue</button>
+        <button class="primary-button" id="send-confirmation" type="submit" disabled>Send code</button>
       </form>
 
       <p class="account-prompt">Don’t have an account yet? <a id="signup-prompt" href="/signup">Sign up</a></p>
@@ -363,7 +372,7 @@
         </div>
         <button class="primary-button" id="verify-code" type="submit">Verify code</button>
       </form>
-      <button class="primary-button" id="resend-confirmation" type="button">Resend code</button>
+      <button class="primary-button resend-button" id="resend-confirmation" type="button">Resend code</button>
       <p class="account-prompt"><a href="#" id="change-mailbox">Use a different mailbox</a></p>
     </section>
 
@@ -371,7 +380,7 @@
       <h1 id="smtp-title">Connect your mailbox</h1>
       <p class="smtp-intro">Add the SMTP details for the mailbox you just verified.</p>
       <p class="smtp-message" id="smtp-message" role="status" aria-live="polite" hidden></p>
-      <div class="verified-box">Verified sending mailbox<span class="verified-address" id="verified-address"></span></div>
+      <div class="verified-box">Sending mailbox<span class="verified-address" id="verified-address"></span></div>
 
       <form class="smtp-form" id="smtp-form">
         <div class="form-field">

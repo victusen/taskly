@@ -1,4 +1,5 @@
 import { scheduleService } from "../services/scheduleService.js";
+import { generateEmailTemplate } from "../services/emailTemplateGenerationService.js";
 
 function sendError(res, error, tag) {
   if (error && error.status && error.status < 500 && error.code) {
@@ -29,6 +30,26 @@ export const scheduleController = {
   })),
   createSchedule: handle("[CREATE SCHEDULE]", (req) => scheduleService.createSchedule(req.user.id, req.body), 201),
   sendNow: handle("[SEND SCHEDULE NOW]", (req) => scheduleService.sendNow(req.user.id, req.body)),
+  generateEmail: async (req, res) => {
+    try {
+      const data = await generateEmailTemplate(req.body?.description);
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      if (error?.status && error.status < 500 && error.code) {
+        return res.status(error.status).json({
+          success: false,
+          code: error.code,
+          message: error.message,
+        });
+      }
+      console.error("[GENERATE EMAIL TEMPLATE]", error?.code || error?.message || error);
+      return res.status(error?.status || 500).json({
+        success: false,
+        code: error?.code || "EMAIL_GENERATION_FAILED",
+        message: error?.message || "Could not generate the email template right now.",
+      });
+    }
+  },
   updateSchedule: handle("[UPDATE SCHEDULE]", (req) => scheduleService.updateSchedule(req.user.id, req.params.id, req.body)),
   pauseSchedule: handle("[PAUSE SCHEDULE]", (req) => scheduleService.pauseSchedule(req.user.id, req.params.id)),
   resumeSchedule: handle("[RESUME SCHEDULE]", (req) => scheduleService.resumeSchedule(req.user.id, req.params.id)),

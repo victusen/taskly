@@ -40,14 +40,20 @@ test("SMTP domain requests preserve only the supported provider preset", () => {
 });
 
 test("SMTP domain requests require a valid mailbox, project, and explicit consent", () => {
-  assert.throws(
-    () => normalizeSmtpDomainRequest({ projectId, senderEmail: "nope", acceptedTerms: true }),
-    { code: "INVALID_SENDER_EMAIL" },
-  );
-  assert.throws(
-    () => normalizeSmtpDomainRequest({ projectId, senderEmail: "a@b.c", acceptedTerms: true }),
-    { code: "INVALID_SENDER_EMAIL" },
-  );
+  for (const senderEmail of [
+    "nope",
+    "a@b.c",
+    "victor@example.com\r\nBcc:attacker@example.com",
+    "victor@example.com,attacker@example.com",
+    "victor@@example.com",
+    "victor@example..com",
+  ]) {
+    assert.throws(
+      () => normalizeSmtpDomainRequest({ projectId, senderEmail, acceptedTerms: true }),
+      { code: "INVALID_SENDER_EMAIL" },
+      `Expected ${JSON.stringify(senderEmail)} to be rejected`,
+    );
+  }
   assert.throws(
     () => normalizeSmtpDomainRequest({ projectId: "not-a-project", senderEmail: "a@example.com", acceptedTerms: true }),
     { code: "INVALID_PROJECT" },

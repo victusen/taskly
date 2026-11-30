@@ -15,7 +15,7 @@ import {
 import { inspectTemplateVariables } from "../scripts/utils/scheduleSheets.js";
 import { openConnectModal, openDatabaseConnectModal } from "../scripts/ui/connectModal.js?v=20261118";
 import { initPaymentModal } from "../scripts/payments/paymentModal.js";
-import { sendNow } from "../scripts/api/schedules.js"
+import { sendNow, generateEmailTemplate } from "../scripts/api/schedules.js";
 import {
   loadProject,
   loadProjects,
@@ -29,6 +29,7 @@ import {
 import { saveDraft, readDrafts, deleteDraft } from "../scripts/data/drafts.js";
 
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NEW_PROJECT_MAIL_PROMPT_PREFIX = "bzade:prompt-connect-mail:";
 const urlParams = new URLSearchParams(window.location.search);
 const rawProjectId = urlParams.get("project");
 const projectId = rawProjectId && PROJECT_ID_PATTERN.test(rawProjectId) ? rawProjectId : null;
@@ -65,6 +66,8 @@ const projectTitleEl = document.getElementById("project-title");
 const filterButtons = document.querySelectorAll(".toggles .toggle");
 const connectGmailBtn = document.getElementById("connect-gmail-btn");
 const mailAccountBtn = document.getElementById("cmp-mail-account");
+const autoGenerateButton = document.getElementById("cmp-auto-generate");
+const emailBodyInput = document.getElementById("cmp-body");
 const connectDatabaseBtns = document.querySelectorAll("#cmp-connect-database");
 const sheetPicker = document.getElementById("sheet-picker-overlay");
 const sheetPickerConnection = document.getElementById("sheet-picker-connection");
@@ -110,6 +113,31 @@ let spreadsheetSheets = [];
 let spreadsheetColumns = [];
 if (connectGmailBtn) connectGmailBtn.disabled = true;
 if (mailAccountBtn) mailAccountBtn.disabled = true;
+
+autoGenerateButton?.addEventListener("click", async () => {
+  const description = emailBodyInput?.value.trim() || "";
+  if (!description) {
+    showToast("warning", "Describe the email you want to send first.");
+    emailBodyInput?.focus();
+    return;
+  }
+
+  const originalContent = autoGenerateButton.innerHTML;
+  autoGenerateButton.disabled = true;
+  autoGenerateButton.textContent = "Generating...";
+  try {
+    const result = await generateEmailTemplate(description);
+    if (!result?.data?.html) throw new Error("The generated email template was empty.");
+    emailBodyInput.value = result.data.html;
+    emailBodyInput.dispatchEvent(new Event("input", { bubbles: true }));
+    showToast("success", "Email template generated. Review it before saving.");
+  } catch (error) {
+    showToast("error", error.message || "Could not generate the email template.");
+  } finally {
+    autoGenerateButton.disabled = false;
+    autoGenerateButton.innerHTML = originalContent;
+  }
+});
 
 // Helper functions
 const esc = (value) =>
@@ -1510,6 +1538,11 @@ async function updateProjectUI(project) {
       : null;
     projectConnectionKnown = Boolean(project?.id);
     const hasConnection = currentProjectConnection?.status === "active";
+    if (consumeNewProjectMailPrompt(project) && !hasConnection) {
+      window.setTimeout(() => {
+        openConnectModal({ projectId: project.id, projectName: project.project_name || "" });
+      }, 0);
+    }
     const channelSwitcher = document.getElementById("channel-switcher");
     const connectGmailBtn = document.getElementById("connect-gmail-btn");
     if (channelSwitcher && connectGmailBtn) {
@@ -1542,6 +1575,19 @@ function renderHeaderConnection() {
   account.title = sender ? `Connected mail account: ${sender.email_address}` : "";
 }
 
+function consumeNewProjectMailPrompt(project) {
+  if (!project?.id) return false;
+  try {
+    const key = `${NEW_PROJECT_MAIL_PROMPT_PREFIX}${project.id}`;
+    if (window.sessionStorage.getItem(key) !== "true") return false;
+    window.sessionStorage.removeItem(key);
+    return true;
+  } catch (error) {
+    console.warn("Could not check the new-project mail prompt:", error);
+    return false;
+  }
+}
+
 function isImmediate(draft) {
   return draft.schedule_type === "immediate";
 }
@@ -1571,15 +1617,19 @@ async function refreshSenderField() {
 
   try {
     const sender = currentProjectConnection?.status === "active" ? currentProjectConnection : null;
-    emailLabel.textContent = sender?.email_address || "Mail account unavailable";
+    emailLabel.textContent = sender?.email_address
+      || (projectConnectionKnown ? "Connect mail account" : "Mail account unavailable");
     emailLabel.dataset.email = sender?.email_address || "";
+    if (!sender && projectConnectionKnown) account.dataset.unconnected = "true";
+    else delete account.dataset.unconnected;
     account.title = sender
       ? `${sender.email_address} (${sender.provider === "google" ? "Gmail" : "SMTP"})`
-      : "Connect a mail account first";
+      : projectConnectionKnown ? "Connect a mail account for this project" : "Could not load the mail account for this project";
   } catch (err) {
     console.warn("Could not load the project mail account:", err);
     emailLabel.textContent = "Mail account unavailable";
     emailLabel.dataset.email = "";
+    delete account.dataset.unconnected;
     account.title = "Could not load the mail account for this project";
   }
 }

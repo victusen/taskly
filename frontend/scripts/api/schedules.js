@@ -37,3 +37,10 @@ export function sendNow(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export function generateEmailTemplate(description) {
+  return authenticatedFetch("/api/schedules/generate-email", {
+    method: "POST",
+    body: JSON.stringify({ description }),
+  });
+}

@@ -10,6 +10,8 @@ import {
 
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ALLOWED_SMTP_PORTS = new Set([25, 465, 587, 2525]);
+const SENDER_EMAIL_PATTERN = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+const SENDER_DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/i;
 const query = new URLSearchParams(window.location.search);
 const projectId = query.get("project");
 const provider = query.get("provider") === "yahoo" ? "yahoo" : null;
@@ -18,6 +20,7 @@ const emailDraftKey = `bzade:smtp-sender:${projectId || "unknown"}`;
 let connectionId = query.get("connection");
 let session = null;
 let verifiedMailbox = null;
+let isSendingDomainCode = false;
 
 const domainStep = document.getElementById("domain-step");
 const pendingStep = document.getElementById("pending-step");
@@ -29,6 +32,7 @@ const domainMessage = document.getElementById("domain-message");
 const codeMessage = document.getElementById("code-message");
 const smtpMessage = document.getElementById("smtp-message");
 const senderEmailInput = document.getElementById("sender-email");
+const acceptTermsInput = document.getElementById("accept-terms");
 const codeInput = document.getElementById("verification-code");
 const sendConfirmationButton = document.getElementById("send-confirmation");
 const verifyCodeButton = document.getElementById("verify-code");
@@ -40,6 +44,22 @@ const passwordInput = document.getElementById("password");
 const passwordToggle = document.getElementById("toggle-password");
 const eyeShow = document.getElementById("eye-icon-show");
 const eyeHide = document.getElementById("eye-icon-hide");
+
+function isValidSenderEmail(value) {
+  const emailAddress = value.trim();
+  if (value.length > 254 || !SENDER_EMAIL_PATTERN.test(emailAddress)) return false;
+  const domain = emailAddress.slice(emailAddress.lastIndexOf("@") + 1);
+  const topLevelDomain = domain.slice(domain.lastIndexOf(".") + 1);
+  return SENDER_DOMAIN_PATTERN.test(domain) && topLevelDomain.length >= 2;
+}
+
+function updateDomainSubmitState() {
+  const validEmail = isValidSenderEmail(senderEmailInput.value);
+  senderEmailInput.setCustomValidity(
+    senderEmailInput.value && !validEmail ? "Enter a valid sending mailbox address." : "",
+  );
+  sendConfirmationButton.disabled = !validEmail || !acceptTermsInput.checked || isSendingDomainCode;
+}
 
 function currentPath() {
   return `${window.location.pathname}${window.location.search}`;
@@ -163,6 +183,7 @@ async function submitDomainVerification(emailAddress, button = sendConfirmationB
   const originalText = button.textContent;
   button.disabled = true;
   button.textContent = "Sending code...";
+  if (button === sendConfirmationButton) isSendingDomainCode = true;
   try {
     const result = await requestSmtpDomainVerification({
       projectId,
@@ -186,14 +207,19 @@ async function submitDomainVerification(emailAddress, button = sendConfirmationB
     }
     showError(error.message || "Could not send the verification code.");
   } finally {
-    button.disabled = false;
+    if (button === sendConfirmationButton) {
+      isSendingDomainCode = false;
+      updateDomainSubmitState();
+    } else button.disabled = false;
     button.textContent = originalText;
   }
 }
 
 domainForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (!domainForm.reportValidity()) return;
+  updateDomainSubmitState();
+  if (isSendingDomainCode || !domainForm.reportValidity()) return;
+  if (!acceptTermsInput.checked) return;
   const emailAddress = senderEmailInput.value.trim().toLowerCase();
   safeStorageSet(emailDraftKey, emailAddress);
   void submitDomainVerification(emailAddress);
@@ -201,7 +227,9 @@ domainForm.addEventListener("submit", (event) => {
 
 senderEmailInput.addEventListener("input", () => {
   safeStorageSet(emailDraftKey, senderEmailInput.value.trim());
+  updateDomainSubmitState();
 });
+acceptTermsInput.addEventListener("change", updateDomainSubmitState);
 
 document.getElementById("change-mailbox").addEventListener("click", (event) => {
   event.preventDefault();
@@ -336,6 +364,7 @@ async function restoreConnectionStep() {
 
 async function initialize() {
   restoreEmailDraft();
+  updateDomainSubmitState();
 
   if (!hasValidProject) {
     showError("Open this page from the project you want to connect.");

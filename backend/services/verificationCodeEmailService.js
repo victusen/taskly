@@ -10,6 +10,7 @@ const SENDER_EMAIL = "usenvictor599@gmail.com";
 const SENDER_NAME = "no-reply";
 const REPLY_TO_EMAIL = "Victor@bzade.app";
 const SUBJECT = "[Bzade] Confirm Your Custom Email Domain";
+export const VERIFICATION_SENDER_EMAIL = SENDER_EMAIL;
 
 function getSenderCredentials() {
   const encryptedCredentials = {
@@ -83,7 +84,7 @@ export function buildVerificationCodeMessage({ emailAddress, userName, code }) {
   });
 }
 
-export async function sendVerificationCodeEmail({ emailAddress, userName, code }) {
+async function getSenderGmailClient() {
   const credentials = getSenderCredentials();
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     throw new SmtpDomainVerificationError(
@@ -118,7 +119,11 @@ export async function sendVerificationCodeEmail({ emailAddress, userName, code }
     );
   }
 
-  const gmail = google.gmail({ version: "v1", auth: oauth2Client });
+  return google.gmail({ version: "v1", auth: oauth2Client });
+}
+
+export async function sendVerificationCodeEmail({ emailAddress, userName, code }) {
+  const gmail = await getSenderGmailClient();
   try {
     await gmail.users.messages.send({
       userId: "me",
@@ -133,5 +138,35 @@ export async function sendVerificationCodeEmail({ emailAddress, userName, code }
       "VERIFICATION_EMAIL_FAILED",
       "We could not send the verification code. Please try again.",
     );
+  }
+}
+
+export async function sendVerificationSenderTextEmail({ recipient, bcc = [], subject, body }) {
+  const gmail = await getSenderGmailClient();
+  const safeSubject = String(subject || "Bzade notification")
+    .replace(/[\r\n\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, 240);
+  const encodedSubject = /^[\x20-\x7e]*$/.test(safeSubject)
+    ? safeSubject
+    : `=?UTF-8?B?${Buffer.from(safeSubject, "utf8").toString("base64")}?=`;
+  const raw = buildRawMessage({
+    from: SENDER_EMAIL,
+    fromName: "Bzade Support",
+    recipients: [recipient],
+    bcc,
+    replyTo: REPLY_TO_EMAIL,
+    subject: encodedSubject,
+    body,
+    bodyType: "text",
+  });
+  try {
+    await gmail.users.messages.send({
+      userId: "me",
+      requestBody: { raw },
+    });
+  } catch (error) {
+    console.error("[BZADE NOTIFICATION EMAIL] Gmail rejected the message:", error?.response?.status || error.code || "unknown");
+    throw new Error("The Bzade notification email could not be sent.");
   }
 }

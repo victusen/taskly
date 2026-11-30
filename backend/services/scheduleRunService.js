@@ -32,7 +32,7 @@ export async function getScheduleReadiness(scheduleId, projectId) {
 
   const { data: project, error: projectError } = await supabase
     .from("projects")
-    .select("id, user_id, status")
+    .select("id, user_id, project_name, status")
     .eq("id", projectId)
     .maybeSingle();
   if (projectError) throw projectError;
@@ -41,7 +41,7 @@ export async function getScheduleReadiness(scheduleId, projectId) {
   if (project?.user_id) {
     const { data, error } = await supabase
       .from("users")
-      .select("id")
+      .select("id, email")
       .eq("id", project.user_id)
       .maybeSingle();
     if (error) throw error;
@@ -129,6 +129,7 @@ export async function getScheduleReadiness(scheduleId, projectId) {
     issues,
     schedule,
     project,
+    account,
     connection,
     scheduleDatabase,
   };

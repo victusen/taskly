@@ -298,7 +298,30 @@
     .dp-status-list {
       display: flex;
       flex-direction: column;
-      padding: 8px 20px 16px;
+      padding: 0;
+    }
+    .dp-status-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 28px;
+    }
+    .dp-status-summary {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 8px 0 16px 28px;
+      border-left: 1px solid #e5e7eb;
+    }
+    .dp-status-summary-label {
+      margin-bottom: 8px;
+      color: #6b7280;
+      font-size: 13px;
+    }
+    .dp-status-summary-value {
+      color: #111827;
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.1;
     }
     .dp-status-row {
       display: flex;
@@ -316,6 +339,8 @@
       .dp-metric { border-right: none; padding: 6px 0; margin-right: 0; }
       .dp-time-pills { margin-left: 0; }
       .dashboard-panel, .dp-metrics-bar { width: 100%; min-width: 0; }
+      .dp-status-grid { grid-template-columns: 1fr; gap: 16px; }
+      .dp-status-summary { padding: 16px 0 0; border-top: 1px solid #e5e7eb; border-left: 0; }
     }
 
     /* Layout wrapper: stacked on phones, three columns on laptops */
@@ -906,10 +931,6 @@
             <div class="dp-metric-label"><span class="dot orange"></span> SUCCESSFUL RUNS ALL TIME</div>
             <div class="dp-metric-value" id="metric-lifetime-runs">0</div>
           </div>
-          <div class="dp-metric">
-            <div class="dp-metric-label"><span class="dot green"></span> SUCCESSFUL RUNS IN PERIOD</div>
-            <div class="dp-metric-value" id="metric-sent-period">0</div>
-          </div>
           <div class="dp-time-pills" role="group" aria-label="Timeframe">
             <button type="button" class="dp-pill" data-period="3h" aria-pressed="false">3h</button>
             <button type="button" class="dp-pill" data-period="1d" aria-pressed="false">1d</button>
@@ -919,12 +940,18 @@
         </div>
         <div class="dp-card">
           <p class="dp-card-title">Schedule status</p>
-          <div class="dp-status-list" aria-live="polite">
-            <div class="dp-status-row"><span>Active</span><span class="dp-status-value" id="metric-status-active">0</span></div>
-            <div class="dp-status-row"><span>Paused</span><span class="dp-status-value" id="metric-status-paused">0</span></div>
-            <div class="dp-status-row"><span>Failed</span><span class="dp-status-value" id="metric-status-failed">0</span></div>
-            <div class="dp-status-row"><span>Completed</span><span class="dp-status-value" id="metric-status-completed">0</span></div>
-            <div class="dp-status-row"><span>Cancelled</span><span class="dp-status-value" id="metric-status-cancelled">0</span></div>
+          <div class="dp-status-grid" aria-live="polite">
+            <div class="dp-status-list">
+              <div class="dp-status-row"><span>Active</span><span class="dp-status-value" id="metric-status-active">0</span></div>
+              <div class="dp-status-row"><span>Paused</span><span class="dp-status-value" id="metric-status-paused">0</span></div>
+              <div class="dp-status-row"><span>Failed</span><span class="dp-status-value" id="metric-status-failed">0</span></div>
+              <div class="dp-status-row"><span>Completed</span><span class="dp-status-value" id="metric-status-completed">0</span></div>
+              <div class="dp-status-row"><span>Cancelled</span><span class="dp-status-value" id="metric-status-cancelled">0</span></div>
+            </div>
+            <div class="dp-status-summary">
+              <span class="dp-status-summary-label">Successful runs in selected period</span>
+              <strong class="dp-status-summary-value" id="metric-sent-period">0</strong>
+            </div>
           </div>
         </div>
 

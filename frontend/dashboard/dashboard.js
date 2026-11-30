@@ -886,6 +886,13 @@ async function createBusiness(input) {
 
   try {
     const createdProject = await addProject(input);
+    if (createdProject?.id && input.project_type === "email") {
+      try {
+        window.sessionStorage.setItem(`bzade:prompt-connect-mail:${createdProject.id}`, "true");
+      } catch (error) {
+        console.warn("Could not save the new-project mail prompt:", error);
+      }
+    }
     closeModal();
     showToast("success", "Project created successfully.");
     await renderDashboardProjects({ fallbackProject: createdProject, useFallback: true });

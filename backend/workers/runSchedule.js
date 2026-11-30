@@ -7,6 +7,7 @@ import { sendPersonalizedEmails, sendScheduledEmail } from "../services/sendServ
 import { dispatchRecipientSource } from "../services/recipientSourceDispatcher.js";
 import { decryptJson } from "../utils/credentialCrypto.js";
 import { consumePlanUsage, releasePlanUsage } from "../services/planUsageService.js";
+import { notifyScheduleFailure } from "../services/scheduleFailureEmailService.js";
 import { armAt, release, occurrenceKey } from "./scheduleQueue.js";
 import {
   getScheduleStatus,
@@ -97,6 +98,20 @@ async function attempt({ scheduleId, projectId, runFor, number, retryFailures = 
           last_failure_reason: message.slice(0, 500),
         });
       }
+      if (
+        readiness.schedule &&
+        readiness.project &&
+        !["schedule_inactive", "project_inactive", "schedule_missing"].includes(readiness.code)
+      ) {
+        await notifyScheduleFailure({
+          schedule: readiness.schedule,
+          project: readiness.project,
+          connection: readiness.connection,
+          ownerEmail: readiness.account?.email,
+          error: message,
+          code: readiness.code,
+        });
+      }
       release(key);
       return { status: "failed", error: message };
     }
@@ -113,6 +128,8 @@ async function attempt({ scheduleId, projectId, runFor, number, retryFailures = 
 
     return await send({
       current,
+      project,
+      ownerEmail: readiness.account?.email,
       ownerId: project.user_id,
       connection,
       runFor,
@@ -134,7 +151,18 @@ async function attempt({ scheduleId, projectId, runFor, number, retryFailures = 
   }
 }
 
-async function send({ current, ownerId, connection, runFor, key, runId, number, retryFailures }) {
+async function send({
+  current,
+  project,
+  ownerEmail,
+  ownerId,
+  connection,
+  runFor,
+  key,
+  runId,
+  number,
+  retryFailures,
+}) {
   let emailSent = false;
   let reservation = null;
   let reservationSettled = false;
@@ -188,6 +216,16 @@ async function send({ current, ownerId, connection, runFor, key, runId, number, 
     const partial = result.failures.length ? summarize(result.failures) : null;
     await closeAttempt(runId, { status: "succeeded", error: partial });
     await finishOccurrence(current, "sent", partial, number);
+    if (partial) {
+      await notifyScheduleFailure({
+        schedule: current,
+        project,
+        connection,
+        ownerEmail,
+        error: partial,
+        partialDelivery: true,
+      });
+    }
     console.info(`[RUN] schedule ${current.id} succeeded.`);
     release(key);
     return { status: "succeeded", error: partial };
@@ -228,6 +266,14 @@ async function send({ current, ownerId, connection, runFor, key, runId, number, 
 
     if (err?.code === "PLAN_LIMIT_REACHED") {
       await finishOccurrence(current, "failed", message, number);
+      await notifyScheduleFailure({
+        schedule: current,
+        project,
+        connection,
+        ownerEmail,
+        error: message,
+        code: err.code,
+      });
       console.warn(`[RUN] schedule ${current.id} paused for this occurrence: ${message}`);
       release(key);
       return { status: "failed", code: err.code, error: message };
@@ -253,6 +299,14 @@ async function send({ current, ownerId, connection, runFor, key, runId, number, 
         last_run_at: new Date().toISOString(),
         last_failure_reason: message.slice(0, 500),
       });
+      await notifyScheduleFailure({
+        schedule: current,
+        project,
+        connection,
+        ownerEmail,
+        error: message,
+        code: err?.code,
+      });
       console.warn(`[RUN] schedule ${current.id} paused for Google Sheets access: ${message}`);
       release(key);
       return { status: "paused", code: err.code, error: message };
@@ -277,9 +331,35 @@ async function send({ current, ownerId, connection, runFor, key, runId, number, 
     }
 
     await finishOccurrence(current, "failed", message, number);
+    await notifyScheduleFailure({
+      schedule: current,
+      project,
+      connection,
+      ownerEmail,
+      error: message,
+      code: err?.code,
+    });
     console.error(`[RUN] schedule ${current.id} failed: ${message}`);
     release(key);
     return { status: "failed", error: message };
+  }
+}
+
+async function notifyRecoveredFailure(current, reason) {
+  try {
+    const readiness = await getScheduleReadiness(current.id, current.project_id);
+    await notifyScheduleFailure({
+      schedule: readiness.schedule || current,
+      project: readiness.project,
+      connection: readiness.connection,
+      ownerEmail: readiness.account?.email,
+      error: reason,
+    });
+  } catch (error) {
+    console.error(
+      `[RUN] could not prepare a failure notice for recovered schedule ${current.id}:`,
+      error?.message || error,
+    );
   }
 }
 
@@ -309,7 +389,9 @@ async function resolveExisting({ current, runFor, key, retryFailures = true }) {
       status: "failed",
       error: "Interrupted by a restart. Not resent to avoid duplicates.",
     });
-    await finishOccurrence(current, "failed", "Interrupted by a restart.", latest.attempt);
+    const reason = "Interrupted by a restart. Not resent to avoid duplicates.";
+    await finishOccurrence(current, "failed", reason, latest.attempt);
+    await notifyRecoveredFailure(current, reason);
     console.error(`[RUN] schedule ${current.id} failed: interrupted by a restart; not resent.`);
     release(key);
     return { status: "failed", error: "Interrupted by a restart; not resent." };
@@ -323,7 +405,9 @@ async function resolveExisting({ current, runFor, key, retryFailures = true }) {
   }
 
   if (latest.status === "failed") {
-    await finishOccurrence(current, "failed", "Retries exhausted.", latest.attempt);
+    const reason = latest.error || "Retries exhausted.";
+    await finishOccurrence(current, "failed", reason, latest.attempt);
+    await notifyRecoveredFailure(current, reason);
     console.error(`[RUN] schedule ${current.id} failed: retries exhausted.`);
     release(key);
     return { status: "failed", error: "Retries exhausted." };
