@@ -398,7 +398,7 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
     }
   }
 
-  // Always fade out skeleton loaders Ã¢â‚¬â€ errors or success, skeleton must go
+  // Always fade out skeleton loaders, whether loading succeeds or fails.
   document.querySelectorAll("#subnav-skeleton").forEach((el) => {
     el.style.transition = "opacity 0.25s ease";
     el.style.opacity = "0";
@@ -408,7 +408,7 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
   // If we got a network/timeout error, check cache flag first
   if (loadError) {
     console.error("[LOAD PROJECTS ERROR]", loadError);
-    // If __fromCache is set, projects already loaded from cache Ã¢â‚¬â€ don't error-state
+    // If __fromCache is set, projects already loaded from cache; don't show an error state.
     // (This path only runs if cache also failed)
     showToast("error", "Could not reach the server. Check your connection.");
 

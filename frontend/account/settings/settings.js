@@ -34,7 +34,7 @@ let settingsProjects = [];
 
 const displayName = metadata.full_name || metadata.name || metadata.first_name || user.email?.split("@")[0] || "Your profile";
 if (accountName) accountName.textContent = displayName;
-if (accountEmail) accountEmail.textContent = user.email || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â";
+if (accountEmail) accountEmail.textContent = user.email || "\u2014";
 if (profileName) profileName.textContent = displayName;
 if (removeButton) removeButton.hidden = !savedAvatar;
 

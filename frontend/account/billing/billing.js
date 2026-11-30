@@ -23,7 +23,7 @@ initInviteModal();
 initPaymentModal();
 
 const emailEl = document.getElementById("user-billing-email");
-if (emailEl) emailEl.textContent = session.user?.email || "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â";
+if (emailEl) emailEl.textContent = session.user?.email || "\u2014";
 
 async function loadBillingPlan() {
   const planDisplayEl = document.getElementById("plan-title-display");
@@ -105,7 +105,7 @@ function loadSavedBillingInfo() {
       if (info.address) parts.push(escapeHtml(info.address));
       if (info.vat) parts.push(`VAT: ${escapeHtml(info.vat)}`);
       if (displayCompanyEl) {
-        displayCompanyEl.innerHTML = parts.join(" ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ ");
+        displayCompanyEl.innerHTML = parts.join(" \u00B7 ");
       }
       const compInput = document.getElementById("input-company-name");
       const addrInput = document.getElementById("input-billing-address");
@@ -281,7 +281,7 @@ async function loadBillingProjects() {
                 <span style="font-weight: 600; color: #111827;">0</span>
                 <span style="font-size: 12px; color: #6b7280;"> / 1,000 emails</span>
               </td>
-              <td><span class="badge-paid">ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ Included</span></td>
+              <td><span class="badge-paid">Included</span></td>
               <td style="text-align: right;">
                 <a href="/schedules?project=${encodeURIComponent(p.id)}" class="btn-outline-sm">View Schedules</a>
               </td>

@@ -114,7 +114,7 @@
       border-bottom: 1px solid #eee;
       flex-shrink: 0;
     }
-    /* X close btn ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â no bg by default, only shows bg on hover */
+    /* X close button - no background by default; hover reveals it */
     #sidebar-close-btn {
       background: transparent;
       border: none;
@@ -127,7 +127,7 @@
     #sidebar-close-btn:hover { background: #f3f4f6; }
     .mobile-sidebar-body { padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px; }
 
-    /* Laptop sidebar card ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â full height, sticky, space-between */
+    /* Laptop sidebar card - full height, sticky, space-between */
     .left-sidebar { display: none; }
     .left-sidebar-card {
       background: white;
@@ -150,7 +150,7 @@
       flex: 1;
     }
 
-    /* Skeleton shimmer ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â shows before sub-nav items load */
+    /* Skeleton shimmer - shown before sub-navigation items load */
     @keyframes shimmer {
       0%   { background-position: -400px 0; }
       100% { background-position:  400px 0; }
@@ -201,7 +201,7 @@
     .header-dd-item:hover { background: #f3f4f6; color: #111827; }
 
     /* ============================================================
-       STATS PANEL ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â clean light-theme layout (after project cards)
+       STATS PANEL - clean light-theme layout (after project cards)
        ============================================================ */
     .dashboard-panel {
       background-color: #ffffff;
@@ -212,7 +212,7 @@
       flex-direction: column;
       margin-top: 20px;
     }
-    /* Top metrics bar ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â pure white background */
+    /* Top metrics bar - pure white background */
     .dp-metrics-bar {
       display: flex;
       align-items: center;
@@ -255,7 +255,7 @@
       color: #111827;
       line-height: 1.1;
     }
-    /* Time pill group ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â right side of metrics bar */
+    /* Time pill group - right side of metrics bar */
     .dp-time-pills {
       display: inline-flex;
       gap: 4px;
@@ -889,7 +889,7 @@
         </button>
       </div>
 
-      <!-- Stats Panel ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â clean light theme, after project cards -->
+      <!-- Stats Panel - clean light theme, after project cards -->
       <section class="dashboard-panel">
 
         <!-- Schedule metrics -->
@@ -984,11 +984,11 @@
       </div>
       <div class="project-create-step" id="project-create-step" hidden>
         <form id="business-form">
-          <label class="business-field-label">Project Name
-            <input class="business-field-input" type="text" name="project_name" maxlength="120" placeholder="e.g. Customer Welcome Campaign" autocomplete="off" required>
-          </label>
           <label class="business-field-label">Business Name <span style="font-weight: 400; color: #6b7280;">(optional)</span>
             <input class="business-field-input" type="text" name="business_name" maxlength="120" placeholder="e.g. Acme Corporation" autocomplete="off">
+          </label>
+          <label class="business-field-label">Project Name
+            <input class="business-field-input" type="text" name="project_name" maxlength="120" placeholder="e.g. Customer Welcome Campaign" autocomplete="off" required>
           </label>
           <p style="font-size: 13px; margin-top: 16px;">Give your project a name. Business name is optional. Each project has its own mail account.</p>
           <button type="submit">Create project</button>

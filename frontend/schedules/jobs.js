@@ -1084,8 +1084,8 @@ function renderRows() {
                 ${canEditSchedule ? `<button type="button" data-edit="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
                 ${canCopySchedule ? `<button type="button" data-copy-schedule="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
                 ${statusAction ? `<button type="button" data-schedule-action="${statusAction.toLowerCase()}" data-id="${esc(row.id)}">${statusActionIcon}<span>${statusAction}</span></button>` : ""}
-                ${canDeleteSchedule ? `<button type="button" data-delete-schedule="${esc(row.id)}">${scheduleMenuIcons.delete}<span>Delete</span></button>` : ""}
                 <button type="button" data-view-analytics>${scheduleMenuIcons.analytics}<span>View analytics</span></button>
+                ${canDeleteSchedule ? `<button type="button" data-delete-schedule="${esc(row.id)}">${scheduleMenuIcons.delete}<span>Delete</span></button>` : ""}
               </div>
             </div>
           </td>
@@ -1122,8 +1122,8 @@ function renderRows() {
                 ${canEditSchedule ? `<button type="button" data-edit="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
                 ${canCopySchedule ? `<button type="button" data-copy-schedule="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
                 ${statusAction ? `<button type="button" data-schedule-action="${statusAction.toLowerCase()}" data-id="${esc(row.id)}">${statusActionIcon}<span>${statusAction}</span></button>` : ""}
-                ${canDeleteSchedule ? `<button type="button" data-delete-schedule="${esc(row.id)}">${scheduleMenuIcons.delete}<span>Delete</span></button>` : ""}
                 <button type="button" data-view-analytics>${scheduleMenuIcons.analytics}<span>View analytics</span></button>
+                ${canDeleteSchedule ? `<button type="button" data-delete-schedule="${esc(row.id)}">${scheduleMenuIcons.delete}<span>Delete</span></button>` : ""}
               </div>
             </div>
           </div>
