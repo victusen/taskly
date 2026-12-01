@@ -962,12 +962,12 @@
     @media (max-width: 767px) {
       .banner-left > img { height: 26px !important; }
       .schedule-mobile-title { text-decoration: underline; text-decoration-color: #000; text-underline-offset: 3px; }
-      .schedule-list-shell { flex: 1 0 320px; min-height: 320px; border: 1px solid #f3f4f6; border-radius: 12px; background: #fff; overflow: hidden; }
+      .schedule-list-shell { flex: 0 0 auto; height: auto; min-height: 0; border: 1px solid #f3f4f6; border-radius: 12px; background: #fff; overflow: visible; }
       .schedule-list-shell #job-rows { flex: 1 1 auto; min-height: 0; }
       .schedule-table-scroll { display: none; }
       .schedule-mobile-list { display: flex; flex-direction: column; }
       .task-list-footer { min-height: 48px; margin-top: 8px; padding: 5px 10px; border-radius: 10px; }
-      .schedule-footer-add { font-size: 11px; }
+      .schedule-footer-add { font-size: 12px; }
       .page-current { display: none; }
       .page-mobile-current { display: inline; min-width: 42px; color: #111827; font-size: 12px; font-weight: 700; text-align: center; }
       .page-summary { display: none; }
@@ -1005,7 +1005,7 @@
       .proj-display .proj-menu-icon-wrap img { width: clamp(12px, 1.6vw, 15px) !important; height: auto !important; }
     }
     @media (max-width: 767px) {
-      .proj-display #project-title { font-size: clamp(18px, 4.5vw, 21px) !important; }
+      .proj-display #project-title { font-size: clamp(20px, calc(4.5vw + 2px), 23px) !important; }
       .proj-display .proj-menu-icon-wrap { width: clamp(21px, 5vw, 25px) !important; height: clamp(21px, 5vw, 25px) !important; }
       .proj-display .proj-menu-icon-wrap img { width: clamp(11px, 3vw, 13px) !important; }
     }
@@ -1235,7 +1235,7 @@
         <p style="font-size: 20px; font-weight: 600;">Bzade.app</p>
       </a>
       <div class="drop-wrap">
-        <img id="drop-toggle" class="drop-arrow" src="../drop-arrow.png" alt="Switch view" />
+        <img id="drop-toggle" class="drop-arrow" src="../drop-arrow.png" alt="Upgrade options" />
         <div class="drop" id="drop">
           <button type="button" class="drop-upgrade" data-upgrade>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1639,7 +1639,7 @@
                               <input id="cmp-file" type="file" accept="image/*" hidden>
                             </div>
                           </div>
-                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="Describe your email you want to send. Click auto generate to have ai write the template for you"></textarea>
+                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="Describe the email. Click auto generate, then preview."></textarea>
                           <div id="cmp-assets" class="cmp-assets" hidden></div>
                         </div>
 

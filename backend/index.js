@@ -1,6 +1,6 @@
+import { ENV } from "./config/env.js";
 import express from 'express';
 import cors from "cors";
-import dotenv from 'dotenv';
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import authRoute from "./routes/authRoute.js";
@@ -17,12 +17,8 @@ import { getPlannerStatus } from "./workers/planDay.js";
 import { getBillingExpiryStatus } from "./workers/expireBillingPlans.js";
 import { getTodayScheduleRunCounts } from "./services/scheduleRunService.js";
 import { startSelfPing, stopSelfPing } from "./workers/selfPing.js";
-
-
-dotenv.config();
-
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = ENV.PORT;
 const SERVER_STARTED_AT = new Date();
 
 const isProduction =

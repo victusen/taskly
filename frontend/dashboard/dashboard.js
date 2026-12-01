@@ -58,6 +58,7 @@ let pendingDeleteProject = null;
 let activeProjects = [];
 let projectMailConnections = new Map();
 let projectScheduleCounts = new Map();
+let projectScheduleTimes = new Map();
 let projectMailConnectionsRequest = null;
 let projectMailConnectionsLoaded = false;
 let isCreatingBusiness = false;
@@ -79,9 +80,8 @@ async function updateUpgradeLink() {
   const freePlanBanner = document.getElementById("free-plan-banner");
   try {
     const response = await authenticatedFetch("/api/account");
-    const plan = String(response.data?.plan || "free").toLowerCase();
-    const isFreePlan = plan === "free";
-    if (freePlanBanner) freePlanBanner.hidden = !isFreePlan;
+    const shouldShowBanner = response.data?.show_free_plan_banner === true;
+    if (freePlanBanner) freePlanBanner.hidden = !shouldShowBanner;
   } catch (error) {
     console.error("Could not load the account plan for the dashboard:", error);
     if (freePlanBanner) freePlanBanner.hidden = true;
@@ -225,14 +225,18 @@ function renderProjectInsight(card) {
   }
   const connection = projectMailConnections.get(projectId);
   const todayCount = projectScheduleCounts.get(projectId);
+  const todayTimes = projectScheduleTimes.get(projectId) || [];
   
   // Priority notifications array - ordered by priority
   const priorityNotifications = [];
   
   // 1. Highest priority: schedules ready to run today
   if (Number.isInteger(todayCount) && todayCount > 0) {
+    const formattedTimes = todayTimes
+      .map((time) => new Date(time).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }))
+      .join(", ");
     priorityNotifications.push({
-      text: todayCount === 1 ? "1 schedule set to run today" : `${todayCount} schedules set to run today`,
+      text: `${todayCount === 1 ? "1 schedule" : `${todayCount} schedules`} set to run today${formattedTimes ? ` (${formattedTimes})` : ""}`,
       priority: 1,
       bgColor: "rgb(0, 128, 0)",
       isCritical: true
@@ -337,7 +341,7 @@ async function refreshProjectScheduleInsights() {
         page += 1;
       }
       const now = new Date();
-      const todayCount = schedules.filter((schedule) => {
+      const todaySchedules = schedules.filter((schedule) => {
         if (schedule.status !== "active") return false;
         const nextRun = schedule.next_run_at || schedule.scheduled_for;
         if (!nextRun) return false;
@@ -346,12 +350,14 @@ async function refreshProjectScheduleInsights() {
           date.getFullYear() === now.getFullYear() &&
           date.getMonth() === now.getMonth() &&
           date.getDate() === now.getDate();
-      }).length;
-      projectScheduleCounts.set(project.id, todayCount);
+      });
+      projectScheduleCounts.set(project.id, todaySchedules.length);
+      projectScheduleTimes.set(project.id, todaySchedules.map((schedule) => schedule.next_run_at || schedule.scheduled_for));
       const card = document.querySelector(`.proj-card-wrapper[data-project-id="${CSS.escape(project.id)}"]`);
       if (card) renderProjectInsight(card);
     } catch (error) {
       projectScheduleCounts.delete(project.id);
+      projectScheduleTimes.delete(project.id);
       console.error(`Could not load schedule insights for project ${project.id}:`, error);
     }
   }));

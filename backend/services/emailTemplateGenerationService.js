@@ -2,7 +2,7 @@ import { ENV } from "../config/env.js";
 import { cleanEmailHtml } from "./emailBodyCleaner.js";
 
 const GEMINI_ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent";
 const MAX_DESCRIPTION_LENGTH = 5_000;
 
 export class EmailTemplateGenerationError extends Error {
@@ -97,10 +97,19 @@ export async function generateEmailTemplate(description) {
 
   if (!response.ok) {
     console.error(`[AI EMAIL TEMPLATE] Gemini returned HTTP ${response.status}.`);
+    const messages = {
+      400: "Gemini rejected the request. Check that the backend GEMINI_API_KEY is valid and Gemini API access is enabled.",
+      403: "Gemini rejected the request. Check that the backend GEMINI_API_KEY is valid and Gemini API access is enabled.",
+      404: "The configured Gemini model is unavailable to this API key. Check the backend model configuration.",
+      429: "Gemini's quota or rate limit was reached. Check the Google AI project's quota.",
+      503: "Gemini is experiencing high demand. Try again shortly.",
+    };
+    const message = messages[response.status] ||
+      "Could not generate the email template right now. Try again or continue editing manually.";
     throw new EmailTemplateGenerationError(
       502,
       "EMAIL_GENERATION_FAILED",
-      "Could not generate the email template right now. Try again or continue editing manually.",
+      message,
     );
   }
 

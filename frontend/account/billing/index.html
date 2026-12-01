@@ -83,8 +83,13 @@
       border: 1px solid #e5e7eb; box-shadow: 0 4px 14px rgba(0,0,0,0.08);
     }
     .drop.show { display: block; }
-    .taskly-projs { padding: 8px 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
-    .taskly-projs:hover { background-color: #f0fdf4; color: #166534; }
+    .drop-upgrade {
+      width: 100%; padding: 10px 12px; display: flex; align-items: center; gap: 9px;
+      border: 0; border-radius: 0; background: #fff; color: #374151;
+      font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+    }
+    .drop-upgrade:hover { background: #f3f4f6; color: #111827; }
+    .drop-upgrade svg { width: 16px; height: 16px; }
 
     /* Left Sidebar navigation */
     .nav-section h4 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: #9ca3af; margin-bottom: 8px; font-weight: 600; }
@@ -755,16 +760,14 @@
       <img src="../../logo-bz.png" style="height: 28px; width: auto;" alt="Bzade">
       <a href="/"><span class="brand">Bzade.app</span></a>
       <div class="drop-wrap">
-        <img id="drop-toggle" class="drop-arrow" src="../../drop-arrow.png" alt="Switch view" />
+        <img id="drop-toggle" class="drop-arrow" src="../../drop-arrow.png" alt="Upgrade options" />
         <div class="drop" id="drop">
-          <div class="taskly-projs" onclick="window.location.href='/dashboard'">
-            <img src="../../Check.png" style="height: 12px;" alt="">
-            <span>Overview</span>
-          </div>
-          <div class="taskly-projs" onclick="window.location.href='/smtp'">
-            <img src="../../Check.png" style="height: 12px;" alt="">
-            <span>Mail Connections</span>
-          </div>
+          <button type="button" class="drop-upgrade" data-upgrade>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>
+            </svg>
+            <span>Upgrade to Paid</span>
+          </button>
         </div>
       </div>
     </div>
