@@ -15,6 +15,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "@supabase/supabase-js": "^2.116.0",
     "cors": "^2.8.6",
     "cron-parser": "^5.10.2",

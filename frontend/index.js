@@ -3,7 +3,7 @@ import { initPaymentModal } from './scripts/payments/paymentModal.js';
 document.addEventListener('DOMContentLoaded', () => {
   initPaymentModal();
   // 1. Text Flipper in Hero
-  const flipWords = ['close', 'reminded', 'notified', 'updated'];
+  const flipWords = ['close', 'updated', 'reminded'];
   const flipElement = document.getElementById('hero-flip-word');
   let currentWordIndex = 0;
 

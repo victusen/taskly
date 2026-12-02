@@ -15,7 +15,10 @@ import {
 import { inspectTemplateVariables } from "../scripts/utils/scheduleSheets.js";
 import { openConnectModal, openDatabaseConnectModal } from "../scripts/ui/connectModal.js?v=20261118";
 import { initPaymentModal } from "../scripts/payments/paymentModal.js";
-import { sendNow, generateEmailTemplate } from "../scripts/api/schedules.js";
+import { sendNow } from "../scripts/api/schedules.js";
+// Re-enable email generation only when the feature is approved for deployment.
+// import { generateEmailTemplate } from "../scripts/api/schedules.js";
+import { nextScheduleCopyName } from "../scripts/utils/scheduleCopyName.js";
 import {
   loadProject,
   loadProjects,
@@ -66,7 +69,6 @@ const projectTitleEl = document.getElementById("project-title");
 const filterButtons = document.querySelectorAll(".toggles .toggle");
 const connectGmailBtn = document.getElementById("connect-gmail-btn");
 const mailAccountBtn = document.getElementById("cmp-mail-account");
-const autoGenerateButton = document.getElementById("cmp-auto-generate");
 const emailBodyInput = document.getElementById("cmp-body");
 const connectDatabaseBtns = document.querySelectorAll("#cmp-connect-database");
 const sheetPicker = document.getElementById("sheet-picker-overlay");
@@ -114,6 +116,9 @@ let spreadsheetColumns = [];
 if (connectGmailBtn) connectGmailBtn.disabled = true;
 if (mailAccountBtn) mailAccountBtn.disabled = true;
 
+/*
+Auto-generation remains disabled until the feature is approved for deployment.
+const autoGenerateButton = document.getElementById("cmp-auto-generate");
 autoGenerateButton?.addEventListener("click", async () => {
   const description = emailBodyInput?.value.trim() || "";
   if (!description) {
@@ -138,6 +143,7 @@ autoGenerateButton?.addEventListener("click", async () => {
     autoGenerateButton.innerHTML = originalContent;
   }
 });
+*/
 
 // Helper functions
 const esc = (value) =>
@@ -1110,7 +1116,7 @@ function renderRows() {
               <div class="schedule-row-menu" hidden>
                 <button type="button" data-sidebar-toggle aria-pressed="false">Expand</button>
                 ${canEditSchedule ? `<button type="button" data-edit="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
-                ${canCopySchedule ? `<button type="button" data-copy-schedule="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
+                ${canCopySchedule ? `<button type="button" data-copy-schedule="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Create copy</span></button>` : ""}
                 ${statusAction ? `<button type="button" data-schedule-action="${statusAction.toLowerCase()}" data-id="${esc(row.id)}">${statusActionIcon}<span>${statusAction}</span></button>` : ""}
                 <button type="button" data-view-analytics>${scheduleMenuIcons.analytics}<span>View analytics</span></button>
                 ${canDeleteSchedule ? `<button type="button" data-delete-schedule="${esc(row.id)}">${scheduleMenuIcons.delete}<span>Delete</span></button>` : ""}
@@ -1148,7 +1154,7 @@ function renderRows() {
               <div class="schedule-row-menu" hidden>
                 <button type="button" data-sidebar-toggle aria-pressed="false">Expand</button>
                 ${canEditSchedule ? `<button type="button" data-edit="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
-                ${canCopySchedule ? `<button type="button" data-copy-schedule="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
+                ${canCopySchedule ? `<button type="button" data-copy-schedule="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Create copy</span></button>` : ""}
                 ${statusAction ? `<button type="button" data-schedule-action="${statusAction.toLowerCase()}" data-id="${esc(row.id)}">${statusActionIcon}<span>${statusAction}</span></button>` : ""}
                 <button type="button" data-view-analytics>${scheduleMenuIcons.analytics}<span>View analytics</span></button>
                 ${canDeleteSchedule ? `<button type="button" data-delete-schedule="${esc(row.id)}">${scheduleMenuIcons.delete}<span>Delete</span></button>` : ""}
@@ -1283,6 +1289,19 @@ async function fetchAllSchedules(jobType) {
       throw new Error("The schedules response indicated more results but returned none.");
     }
     page += 1;
+  }
+}
+
+async function openScheduleCopy(schedule) {
+  try {
+    const jobType = schedule.job_type === "payload" ? "payload" : "email";
+    const allSchedules = await fetchAllSchedules(jobType);
+    writeScheduleCache(jobType, allSchedules);
+    const copyName = nextScheduleCopyName(schedule, allSchedules);
+    closeScheduleDetails();
+    window.bzComposer.openCopy(schedule, copyName);
+  } catch (error) {
+    showToast("error", error.message || "Could not prepare a copy of this schedule.");
   }
 }
 
@@ -1692,7 +1711,7 @@ function openScheduleDetails(rowElement) {
   if (detailEditButton) {
     detailEditButton.hidden = !canEditSchedule && !canCopySchedule;
     const label = detailEditButton.querySelector("[data-detail-edit-label]");
-    if (label) label.textContent = "Edit";
+    if (label) label.textContent = canCopySchedule ? "Create copy" : "Edit";
   }
   scheduleDetailOverlay.dataset.schedule = JSON.stringify(schedule);
   scheduleDetailOverlay.classList.add("open");
@@ -1706,7 +1725,7 @@ function closeScheduleDetails() {
   document.body.style.overflow = "";
 }
 
-scheduleDetailOverlay?.addEventListener("click", (event) => {
+scheduleDetailOverlay?.addEventListener("click", async (event) => {
   if (event.target === scheduleDetailOverlay || event.target.closest("[data-detail-close]")) {
     closeScheduleDetails();
     return;
@@ -1714,8 +1733,7 @@ scheduleDetailOverlay?.addEventListener("click", (event) => {
   if (event.target.closest("[data-detail-edit]")) {
     const schedule = JSON.parse(scheduleDetailOverlay.dataset.schedule || "null");
     if (schedule?.status === "completed" && typeof window.bzComposer?.openCopy === "function") {
-      closeScheduleDetails();
-      window.bzComposer.openCopy(schedule);
+      await openScheduleCopy(schedule);
       return;
     }
     if (schedule && typeof window.bzComposer?.openEdit === "function") {
@@ -1792,7 +1810,7 @@ jobRows?.addEventListener("click", async (event) => {
     const schedule = row ? JSON.parse(row.dataset.schedule || "null") : null;
     if (schedule && typeof window.bzComposer?.openCopy === "function") {
       closeScheduleMenus();
-      window.bzComposer.openCopy(schedule);
+      await openScheduleCopy(schedule);
     }
     return;
   }
