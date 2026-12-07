@@ -1,7 +1,6 @@
 const SNIPPETS = {
   h1: "<h1>|</h1>",
   p: "<p>|</p>",
-  variable: "{name1}|",
   operation: "{num1/num2}|",
   a: '<a href="https://|" target="_blank" rel="noopener noreferrer">Link text</a>',
   button: '<a href="https://|" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background-color:#111111;color:#ffffff;text-decoration:none;">Button text</a>',
@@ -9,6 +8,12 @@ const SNIPPETS = {
   column: '<div style="display:flex;flex-direction:column;gap:12px;">\n  |\n</div>',
   row: '<div style="display:flex;flex-direction:row;align-items:center;gap:12px;">\n  |\n</div>',
 };
+
+export function getNextTemplateVariableName(template) {
+  let index = 1;
+  while (String(template || "").includes(`{name${index}}`)) index += 1;
+  return `{name${index}}`;
+}
 
 export function readImageAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -59,7 +64,17 @@ export function initEmailComposerEditor({
   }
 
   root.querySelectorAll("[data-insert]").forEach((button) => {
-    button.addEventListener("click", () => insertTemplate(SNIPPETS[button.dataset.insert]));
+    button.addEventListener("click", () => {
+      if (button.dataset.insert === "variable") {
+        const value = bodyInput.value;
+        const start = bodyInput.selectionStart;
+        const end = bodyInput.selectionEnd;
+        const remainingTemplate = `${value.slice(0, start)}${value.slice(end)}`;
+        insertTemplate(`${getNextTemplateVariableName(remainingTemplate)}|`);
+        return;
+      }
+      insertTemplate(SNIPPETS[button.dataset.insert]);
+    });
   });
 
   subjectInput?.addEventListener("input", onChange);

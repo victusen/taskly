@@ -4,12 +4,12 @@ import { ENV } from "./config/env.js";
 if (!ENV.GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY in backend/.env.");
 const ai = new GoogleGenAI({ apiKey: ENV.GEMINI_API_KEY });
 
-const clientMessage = "I want to send an email template to a client about the offer we sent and if they will trigger it. We sat at $150000 while they insisted on $140k."
+const clientMessage = "I met some young guys at a workshop,preparing for an event - the main event which I taught in, the guys there were really nice, they enjoyed having us come to . After the wokrshop they came around for the main event, 4 or five of them from where they work - E-Douglas Technologies, I took some pictures with them, really wholesome moment, at the event they learnt about AI, how to build with AI and they participated in the mini hackathon they hosted at the event, they didnt win but it was fun and a learning experience. GLAD FOR THEM. This email should be tailored to each of them bzade.app website will handle how it is scheduled and runs but theyll each get personalized mails. The email should be a simple thank you email for attending the event and participating in the mini hackathon, and also a follow up on the workshop they attended. The email should be professional, but also friendly and personable. The email should also include a link to the Bzade website and tell them it was built me Victor Usen. Remeber to introduce me as Victor Usen who came from gdg devfest community and taught about Google Ai Studio at AfricInnovate."
 
 console.time("Execution Time");
 async function main() {
   const response = await ai.models.generateContent({
-    model: "gemini-3.1-flash-lite",
+    model: "gemini-3.5-flash-lite",
     contents: `You are a professional CRM Manager and Email Marketing Specialist who has vast expertise in writting and creating professional email templates from Bzade(no other company) but you are somethings assigned to work with other groups/organization to assist users. "${clientMessage}". The quoted text is the description from your boss on what he wants you to send out next. He does not like weird email texts except he states he simply wants something simple. Your template must  be top, a professional emailing marketing designer's level, using custom fonts consistently as the user will specify or Raleway rather than gmails default. These are further descriptions of what you must/must not spit out to the user:
 
     i. No em dashes in the text content the recipient will read.

@@ -351,6 +351,7 @@ function setSheetPlan(plan) {
   renderSheetSummary();
   renderVariableTags();
   renderPickerVariables();
+  document.dispatchEvent(new Event("schedule-sheet-plan-change"));
 }
 
 async function loadSheetConnections() {
@@ -2216,10 +2217,6 @@ window.bzComposer.onSubmit = async (draft) => {
       created = true;
     }
     succeeded = true;
-  } catch (err) {
-    // DB rejected: re-throw so composer shows error inline
-    toastError(err.message || "Could not save task.");
-    throw err;
   } finally {
     if (created) {
       currentPage = 1;
@@ -2242,9 +2239,6 @@ window.bzComposer.onUpdate = async (id, draft) => {
     const sender = await senderFor(draft);
     updatedSchedule = await updateSchedule(id, payloadFor(draft, sender));
     saved = true;
-  } catch (err) {
-    toastError(err.message || "Could not update task.");
-    throw err;
   } finally {
     if (saved) {
       currentPage = 1;

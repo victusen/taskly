@@ -661,6 +661,9 @@
     .cmp-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 400; color: #111111; background: #ffffff; border: 1px solid #d1d5db; border-radius: 8px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
     .cmp-input::placeholder, .cmp-code::placeholder { font-weight: 300 !important; color: #c4c8d0; opacity: 1; }
     .cmp-input:focus { outline: none; border-color: #111111; box-shadow: 0 0 0 3px rgba(17,24,39,0.08); }
+    .cmp-input[aria-invalid="true"], .sched-mail-account[aria-invalid="true"], .cmp-connect-database[aria-invalid="true"] { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220,38,38,.12); }
+    .cmp-code[aria-invalid="true"] { outline: 2px solid #dc2626; outline-offset: -2px; }
+    .sheet-plan-summary[data-validation-invalid="true"] { border: 1px solid #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.1); }
     .cmp-input:disabled { background: #f9fafb; color: #6b7280; cursor: not-allowed; }
     .cmp-ellipsis { width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -1515,10 +1518,10 @@
                     <section class="sched-panel sched-panel-settings" aria-labelledby="cmp-settings-title">
                       <p id="cmp-settings-title" class="sched-panel-title" style="margin:0 0 14px;">Schedule settings</p>
                       <div class="sched-fields">
-                        <label class="cmp-field full">
+                        <!-- <label class="cmp-field full">
                           <span class="cmp-label">Schedule name</span>
                           <input id="cmp-name" class="cmp-input" name="name" maxlength="120" autocomplete="off" placeholder="Welcome Series" required>
-                        </label>
+                        </label> -->
                         <label class="cmp-field">
                           <span class="cmp-label">How often</span>
                           <select id="cmp-how" class="cmp-input">
@@ -1642,7 +1645,7 @@
                               <input id="cmp-file" type="file" accept="image/*" hidden>
                             </div>
                           </div>
-                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="Create your email template here. Use the editor tools above to build it."></textarea>
+                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="<p>Write an template</p>"></textarea>
                           <div id="cmp-assets" class="cmp-assets" hidden></div>
                         </div>
 
@@ -1663,7 +1666,7 @@
                   <div style="display: flex; align-items: center; gap: 12px;">
                     <button type="button" id="cmp-preview" class="cmp-cancel" aria-expanded="false">Preview</button>
 
-                    <button type="submit" id="cmp-create" class="cmp-create">Create task</button>
+                    <button type="submit" id="cmp-create" class="cmp-create">Create Schedule</button>
                   </div>
                 </div>
               </form>
@@ -1909,6 +1912,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
   const saveDraftButton = document.getElementById("cmp-save-draft");
   const nameInput = document.getElementById("cmp-name");
   const senderNameInput = document.getElementById("cmp-sender-name");
+  const mailAccountButton = document.getElementById("cmp-mail-account");
   const useProjectNameButton = document.getElementById("cmp-use-project-name");
   const senderEmail = document.getElementById("cmp-mail-account-email");
   const recipientsInput = form.elements.namedItem("recipients");
@@ -1926,6 +1930,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
   let mode = "create";
   let editingId = null;
   let submitLabel = "Create task";
+  let scheduleNameFallback = "";
   const capitalizeScheduleName = (value) => String(value || "")
     .trim()
     .replace(/(^|[\s'-])([a-z])/gi, (match, separator, letter) => `${separator}${letter.toUpperCase()}`);
@@ -1933,12 +1938,32 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     String(value || "").replace(/(^|[\s'-])([a-z])/gi, (match, separator, letter) => `${separator}${letter.toUpperCase()}`);
   const parseAddressList = (value) =>
     String(value || "").split(",").map((address) => address.trim().toLowerCase()).filter(Boolean);
+  const isValidEmailAddress = (address) =>
+    address.length <= 254 &&
+    /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(address) &&
+    address.split(".").pop().length >= 2;
 
-  nameInput.addEventListener("input", () => {
+  nameInput?.addEventListener("input", () => {
     const caret = nameInput.selectionStart;
     nameInput.value = capitalizeScheduleNameWhileTyping(nameInput.value);
+    scheduleNameFallback = nameInput.value;
     nameInput.setSelectionRange(caret, caret);
   });
+
+  function getScheduleName() {
+    return capitalizeScheduleName(
+      nameInput?.value || scheduleNameFallback || subjectInput.value || "",
+    ).slice(0, 120);
+  }
+
+  function setScheduleName(value) {
+    scheduleNameFallback = capitalizeScheduleName(value).slice(0, 120);
+    if (nameInput) nameInput.value = scheduleNameFallback;
+  }
+
+  function focusScheduleField() {
+    setTimeout(() => (nameInput || subjectInput || recipientsInput || bodyInput).focus(), 0);
+  }
 
   window.bzComposer = window.bzComposer || {};
   window.bzComposer.onSubmit = window.bzComposer.onSubmit || (async () => {
@@ -1951,14 +1976,99 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
 
   const ymd = (d) => d.toISOString().slice(0, 10);
 
-  function showError(message) {
+  function clearInvalidFields() {
+    composer.querySelectorAll('[aria-invalid="true"], [data-validation-invalid="true"]').forEach((field) => {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("data-validation-invalid");
+    });
+  }
+
+  function showError(message, invalidFields = []) {
+    clearInvalidFields();
     errorBox.textContent = message;
     errorBox.hidden = false;
+    for (const field of invalidFields.filter(Boolean)) {
+      if (field.matches("input, select, textarea, button")) field.setAttribute("aria-invalid", "true");
+      else field.setAttribute("data-validation-invalid", "true");
+    }
+    window.bzComposer.toast?.("error", message);
+    const firstField = invalidFields.find(Boolean);
+    if (firstField) {
+      firstField.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (firstField.matches("input, select, textarea, button")) firstField.focus({ preventScroll: true });
+    }
   }
 
   function clearError() {
+    clearInvalidFields();
     errorBox.hidden = true;
     errorBox.textContent = "";
+  }
+
+  function clearEditedFieldError(field) {
+    if (!field?.matches?.('[aria-invalid="true"], [data-validation-invalid="true"]')) return;
+    field.removeAttribute("aria-invalid");
+    field.removeAttribute("data-validation-invalid");
+    if (!composer.querySelector('[aria-invalid="true"], [data-validation-invalid="true"]')) {
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+    }
+  }
+
+  function validationTarget(field) {
+    const sheetPlanSummary = document.getElementById("sheet-plan-summary");
+    const spreadsheetTarget = sheetPlanSummary && !sheetPlanSummary.hidden
+      ? sheetPlanSummary
+      : document.getElementById("cmp-connect-database") || recipientsInput;
+    const targets = {
+      name: nameInput || subjectInput,
+      email_connection_id: mailAccountButton,
+      recipients: recipientsInput,
+      cc: ccInput,
+      bcc: bccInput,
+      subject: subjectInput,
+      sender_name: senderNameInput,
+      body: bodyInput,
+      body_type: bodyInput,
+      schedule_type: howSelect,
+      schedule_rule: howSelect,
+      scheduled_for: dateInput.value ? timeInput : dateInput,
+      timezone: form.querySelector('[aria-label="Timezone UTC"]'),
+      spreadsheet: spreadsheetTarget,
+      recipient_source: spreadsheetTarget,
+    };
+    return targets[field] || null;
+  }
+
+  function showValidationIssues(issues) {
+    const uniqueIssues = [...new Map(
+      issues.filter((issue) => issue?.message).map((issue) => [`${issue.field}:${issue.message}`, issue]),
+    ).values()];
+    if (!uniqueIssues.length) return;
+    const message = uniqueIssues.length === 1
+      ? uniqueIssues[0].message
+      : `Please correct ${uniqueIssues.length} issues: ${uniqueIssues.map((issue) => issue.message).join(" ")}`;
+    showError(message, uniqueIssues.map((issue) => issue.target || validationTarget(issue.field)));
+  }
+
+  function showSubmissionError(error) {
+    const fieldErrors = error?.fieldErrors;
+    if (fieldErrors && typeof fieldErrors === "object" && !Array.isArray(fieldErrors)) {
+      const entries = Object.entries(fieldErrors);
+      if (entries.length) {
+        showValidationIssues(entries.map(([field, message]) => ({
+          field,
+          message: String(message),
+        })));
+        return;
+      }
+    }
+    const message = error?.message || "Could not save the schedule. Review the details and try again.";
+    const lowerMessage = message.toLowerCase();
+    const target = lowerMessage.includes("mail account") || lowerMessage.includes("gmail") || lowerMessage.includes("smtp")
+      ? mailAccountButton
+      : null;
+    showError(message, target ? [target] : []);
   }
 
   function setBusy(busy) {
@@ -2049,6 +2159,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
 
   function resetForm() {
     form.reset();
+    scheduleNameFallback = "";
     dateInput.min = ymd(new Date());
     dateInput.value = ymd(new Date(Date.now() + 86400000));
     syncHow();
@@ -2058,7 +2169,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     const config = schedule.config || {};
     const [datePart, timePart] = String(schedule.scheduled_for || "").split("T");
 
-    nameInput.value = capitalizeScheduleName(schedule.name || "");
+    setScheduleName(schedule.name || config.subject || "");
     recipientsInput.value = (config.recipients || []).join(", ");
     ccInput.value = (config.cc || []).join(", ");
     bccInput.value = (config.bcc || []).join(", ");
@@ -2079,10 +2190,23 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     syncHow();
   }
 
-  howSelect.addEventListener("change", syncHow);
+  howSelect.addEventListener("change", () => {
+    syncHow();
+    if (howSelect.value === "now") {
+      clearEditedFieldError(dateInput);
+      clearEditedFieldError(timeInput);
+    }
+    clearEditedFieldError(howSelect);
+  });
   timeInput.addEventListener("change", syncHow);
   dateInput.addEventListener("input", updateScheduleTimeConstraints);
   dateInput.addEventListener("change", updateScheduleTimeConstraints);
+  form.addEventListener("input", (event) => clearEditedFieldError(event.target));
+  form.addEventListener("change", (event) => clearEditedFieldError(event.target));
+  mailAccountButton?.addEventListener("click", () => clearEditedFieldError(mailAccountButton));
+  document.addEventListener("schedule-sheet-plan-change", () =>
+    clearEditedFieldError(document.getElementById("sheet-plan-summary")),
+  );
 
   function closeEditor({ skipPrompt = false } = {}) {
     if (!skipPrompt && mode === "create" && hasComposerContent()) {
@@ -2126,7 +2250,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     clearError();
     openEditor();
     window.bzComposer.refreshSender?.();
-    setTimeout(() => nameInput.focus(), 0);
+    focusScheduleField();
   }
 
   function openEdit(row, schedule) {
@@ -2135,17 +2259,18 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
 
     fillFromSchedule(schedule);
     setHeading("Edit schedule", "Save changes", "Update the send details or redesign the email.");
+    clearError();
 
     openEditor();
     window.bzComposer.refreshSender?.();
-    setTimeout(() => nameInput.focus(), 0);
+    focusScheduleField();
   }
 
   function openDraft(draft) {
     mode = "create";
     editingId = null;
     resetForm();
-    nameInput.value = capitalizeScheduleName(draft.name || "");
+    setScheduleName(draft.name || draft.subject || "");
     recipientsInput.value = Array.isArray(draft.recipients) ? draft.recipients.join(", ") : "";
     ccInput.value = Array.isArray(draft.cc) ? draft.cc.join(", ") : "";
     bccInput.value = Array.isArray(draft.bcc) ? draft.bcc.join(", ") : "";
@@ -2161,7 +2286,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     clearError();
     openEditor();
     window.bzComposer.refreshSender?.();
-    setTimeout(() => nameInput.focus(), 0);
+    focusScheduleField();
   }
 
   function openCopy(schedule, copyName) {
@@ -2169,7 +2294,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     editingId = null;
     resetForm();
     fillFromSchedule(schedule);
-    if (copyName) nameInput.value = copyName;
+    if (copyName) setScheduleName(copyName);
     if (howSelect.value !== "now") {
       const scheduledAt = dateInput.value
         ? Date.parse(`${dateInput.value}T${timeInput.value || "09:00"}:00Z`)
@@ -2182,11 +2307,11 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     clearError();
     openEditor();
     window.bzComposer.refreshSender?.();
-    setTimeout(() => nameInput.focus(), 0);
+    focusScheduleField();
   }
 
   function currentDraft() {
-    const name = capitalizeScheduleName(nameInput.value) || "Untitled draft";
+    const name = getScheduleName() || "Untitled draft";
     const recipients = parseAddressList(recipientsInput.value);
     return {
       name,
@@ -2212,7 +2337,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
 
   function hasComposerContent() {
     return Boolean(
-      nameInput.value.trim()
+      getScheduleName()
       || recipientsInput.value.trim()
       || ccInput.value.trim()
       || bccInput.value.trim()
@@ -2252,7 +2377,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
 
   saveDraftButton?.addEventListener("click", () => {
     try {
-      nameInput.value = currentDraft().name;
+      setScheduleName(currentDraft().name);
       saveCurrentDraft();
       window.bzComposer.toast?.("success", "Draft saved.");
       closeEditor({ skipPrompt: true });
@@ -2280,19 +2405,9 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     updateScheduleTimeConstraints();
-    if (!dateInput.checkValidity() || !timeInput.checkValidity()) {
-      showError(
-        dateInput.validationMessage ||
-        timeInput.validationMessage ||
-        "Pick a time at least a minute from now.",
-      );
-      return;
-    }
     clearError();
 
     const data = new FormData(form);
-    const name = capitalizeScheduleName(data.get("name"));
-    nameInput.value = name;
     const recipients = parseAddressList(data.get("recipients"));
     const cc = parseAddressList(data.get("cc"));
     const bcc = parseAddressList(data.get("bcc"));
@@ -2301,10 +2416,67 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     const html = bodyInput.value.trim();
     const how = howSelect.value;
     const candidateSpreadsheet = window.bzComposer.getSheetPlan?.() || null;
+    const name = getScheduleName() || subject.slice(0, 120);
+    const issues = [];
 
-    if (!name) return showError("Give this task a job name.");
-    if (!subject) return showError("Add a subject.");
-    if (!html) return showError("Write the message in the editor.");
+    if (nameInput && !name) {
+      issues.push({ field: "name", message: "Give this task a schedule name." });
+    } else if (name.length > 120) {
+      issues.push({ field: "name", message: "Schedule names must be 120 characters or fewer." });
+    }
+    if (!subject) {
+      issues.push({ field: "subject", message: "Add an email subject." });
+    } else if (subject.length > 300) {
+      issues.push({ field: "subject", message: "Email subjects must be 300 characters or fewer." });
+    } else if (/[\u0000-\u001f\u007f]/.test(subject)) {
+      issues.push({ field: "subject", message: "Remove line breaks or control characters from the subject." });
+    }
+    if (!html) {
+      issues.push({ field: "body", message: "Write the email message in the design editor." });
+    }
+    if (senderName.length > 100 || /[\u0000-\u001f\u007f]/.test(senderName)) {
+      issues.push({ field: "sender_name", message: "Sender names must be 100 characters or fewer and cannot contain line breaks." });
+    }
+
+    const invalidRecipients = recipients.some((address) => !isValidEmailAddress(address));
+    const invalidCc = cc.some((address) => !isValidEmailAddress(address));
+    const invalidBcc = bcc.some((address) => !isValidEmailAddress(address));
+    if (invalidRecipients) {
+      issues.push({ field: "recipients", message: "Check the recipient list. Enter valid email addresses separated by commas." });
+    }
+    if (invalidCc) {
+      issues.push({ field: "cc", message: "Check the Cc list. Enter valid email addresses separated by commas." });
+    }
+    if (invalidBcc) {
+      issues.push({ field: "bcc", message: "Check the Bcc list. Enter valid email addresses separated by commas." });
+    }
+    if (cc.some((address, index) => cc.indexOf(address) !== index)) {
+      issues.push({ field: "cc", message: "Remove duplicate addresses from Cc." });
+    }
+    if (bcc.some((address, index) => bcc.indexOf(address) !== index)) {
+      issues.push({ field: "bcc", message: "Remove duplicate addresses from Bcc." });
+    }
+    if (cc.some((address) => bcc.includes(address))) {
+      issues.push({ field: "bcc", message: "An address cannot be listed in both Cc and Bcc." });
+    }
+    if (recipients.some((address) => cc.includes(address) || bcc.includes(address))) {
+      issues.push({ field: "cc", message: "A recipient cannot also be listed in Cc or Bcc." });
+    }
+    if (cc.length + bcc.length > 499) {
+      issues.push({ field: "cc", message: "Cc and Bcc can include no more than 499 addresses combined." });
+    }
+
+    if (how !== "now") {
+      if (!dateInput.value) {
+        issues.push({ field: "scheduled_for", message: "Choose the date for this schedule." });
+      } else if (!dateInput.checkValidity()) {
+        issues.push({ field: "scheduled_for", message: dateInput.validationMessage || "Choose a valid schedule date." });
+      }
+      if (!timeInput.checkValidity()) {
+        issues.push({ field: "scheduled_for", message: timeInput.validationMessage || "Choose a valid schedule time." });
+      }
+    }
+
     const spreadsheetErrors = candidateSpreadsheet
       ? window.bzComposer.validateSheetPlan?.(subject, html) || []
       : [];
@@ -2313,12 +2485,29 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
       : null;
 
     if (recipients.length === 0 && !spreadsheet) {
-      return showError(candidateSpreadsheet
-        ? "Enter manual recipients or finish the spreadsheet recipient setup."
-        : "Add at least one recipient or choose a spreadsheet.");
+      issues.push({
+        field: "recipients",
+        message: candidateSpreadsheet
+          ? "Add recipients or finish the spreadsheet recipient setup."
+          : "Add at least one recipient or choose a spreadsheet.",
+      });
+      if (candidateSpreadsheet) {
+        for (const message of spreadsheetErrors) issues.push({ field: "spreadsheet", message });
+      }
     }
-    if (spreadsheet && recipients.length > 0) return showError("Use direct recipients or spreadsheet recipients, not both.");
-    if (spreadsheet && how === "now") return showError("Spreadsheet emails must be scheduled for a date and time.");
+    if (spreadsheet && recipients.length > 0) {
+      issues.push({ field: "recipients", message: "Choose either direct recipients or spreadsheet recipients, not both." });
+      issues.push({ field: "spreadsheet", message: "Remove the spreadsheet recipient source or clear the manual recipient list." });
+    }
+    if (spreadsheet && how === "now") {
+      issues.push({ field: "schedule_type", message: "Spreadsheet emails must be scheduled for a date and time, not sent immediately." });
+    }
+
+    if (issues.length) {
+      showValidationIssues(issues);
+      return;
+    }
+
     if (candidateSpreadsheet && !spreadsheet && recipients.length > 0) {
       window.bzComposer.toast?.("info", "Spreadsheet setup is incomplete; this schedule will use the manual recipients entered above.");
     }
@@ -2339,8 +2528,6 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     };
 
     if (how !== "now") {
-      if (!dateInput.value) return showError("Pick a date.");
-
       draft.scheduled_for = `${dateInput.value}T${timeInput.value || "09:00"}`;
 
       if (how === "once") {
@@ -2363,7 +2550,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
       resetForm();
       bodyInput.value = "";
     } catch (err) {
-      showError(err.message || "Could not save the task.");
+      showSubmissionError(err);
     } finally {
       setBusy(false);
     }
