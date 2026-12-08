@@ -687,18 +687,22 @@
     .cmp-editor-bar .cmp-tool:hover { background: #374151; border-color: #374151; color: #ffffff; }
     .cmp-code { display: block; width: 100%; min-height: 320px; box-sizing: border-box; padding: 16px; border: 0; border-radius: 0; resize: vertical; background: #ffffff; color: #111111; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6; white-space: pre; tab-size: 2; }
     .cmp-code:focus { outline: none; }
-    .cmp-design-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .cmp-design-heading { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .cmp-auto-generate {
-      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-      min-height: 34px; padding: 6px 11px; border: 1px solid transparent; border-radius: 8px;
+      position: absolute; top: 50%; right: 0; transform: translateY(-50%);
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 28px; padding: 4px 9px; border: 1px solid transparent; border-radius: 7px;
       background: linear-gradient(#ffffff, #ffffff) padding-box, linear-gradient(110deg, #7c3aed, #db2777, #f59e0b) border-box;
       color: #111827; font: inherit; font-size: 12px; font-weight: 650; white-space: nowrap; cursor: pointer;
-      transition: box-shadow .15s ease, transform .15s ease;
+      transition: box-shadow .15s ease;
     }
-    .cmp-auto-generate:hover:not(:disabled) { box-shadow: 0 3px 12px rgba(124, 58, 237, .16); transform: translateY(-1px); }
+    .cmp-auto-generate:hover:not(:disabled) { box-shadow: 0 3px 12px rgba(124, 58, 237, .16); }
     .cmp-auto-generate:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
     .cmp-auto-generate:disabled { opacity: .65; cursor: wait; }
     .cmp-auto-generate svg { width: 15px; height: 15px; flex-shrink: 0; color: #7c3aed; }
+    .cmp-auto-generate-spinner { width: 14px; height: 14px; border: 2px solid #7c3aed; border-right-color: transparent; border-radius: 50%; animation: cmp-auto-generate-spin .7s linear infinite; }
+    @keyframes cmp-auto-generate-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .cmp-auto-generate-spinner { animation-duration: 1.5s; } }
     .cmp-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding: 12px; border-top: 1px solid #d9d9d9; }
     .cmp-assets[hidden] { display: none; }
     .cmp-asset { display: flex; flex-direction: column; gap: 6px; padding: 6px; font: inherit; font-size: 12px; color: #111111; text-align: left; background: #ffffff; border: 1px solid #d9d9d9; border-radius: 6px; cursor: pointer; }
@@ -1547,6 +1551,20 @@
                             <option value="payload" disabled>Payload (coming soon)</option>
                           </select>
                         </label>
+                        <div class="sched-time-fields">
+                          <label class="cmp-field">
+                            <span class="cmp-label">Date</span>
+                            <input id="cmp-date" class="cmp-input" type="date">
+                          </label>
+                          <label class="cmp-field">
+                            <span class="cmp-label">Time</span>
+                            <input id="cmp-time" class="cmp-input" type="time" value="09:00">
+                          </label>
+                          <label class="cmp-field sched-timezone-field">
+                            <span class="cmp-label">Timezone</span>
+                            <input class="cmp-input" value="UTC" aria-label="Timezone UTC" disabled>
+                          </label>
+                        </div>
                         <div class="cmp-field full">
                           <label class="cmp-label" for="cmp-recipients">Clients (Recipients)</label>
                           <div class="cmp-recipient-input">
@@ -1569,20 +1587,6 @@
                           <span class="cmp-label">Bcc (optional, each email)</span>
                           <input class="cmp-input" name="bcc" autocomplete="off" placeholder="archive@example.com">
                         </label>
-                        <div class="sched-time-fields">
-                          <label class="cmp-field">
-                            <span class="cmp-label">Date</span>
-                            <input id="cmp-date" class="cmp-input" type="date">
-                          </label>
-                          <label class="cmp-field">
-                            <span class="cmp-label">Time</span>
-                            <input id="cmp-time" class="cmp-input" type="time" value="09:00">
-                          </label>
-                          <label class="cmp-field sched-timezone-field">
-                            <span class="cmp-label">Timezone</span>
-                            <input class="cmp-input" value="UTC" aria-label="Timezone UTC" disabled>
-                          </label>
-                        </div>
                         <div id="sheet-variable-tags" class="sheet-variable-tags cmp-field full" aria-label="Spreadsheet template variables"></div>
                         <section class="sheet-plan-summary cmp-field full" aria-labelledby="sheet-plan-summary-title" hidden>
                           <div class="sheet-plan-summary-head">
@@ -1618,14 +1622,13 @@
                       <section class="sched-bordered-card" aria-labelledby="cmp-design-title">
                         <div class="cmp-design-heading">
                           <p id="cmp-design-title" class="sched-panel-title" style="margin:0;">Email design</p>
-                          <!-- Revisit as a compact button that does not increase this row's height. -->
-                          <!-- <button type="button" class="cmp-auto-generate" id="cmp-auto-generate">
+                          <button type="button" class="cmp-auto-generate" id="cmp-auto-generate" aria-label="Generate an email template">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                               <path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/>
                               <path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/>
                             </svg>
                             Auto generate
-                          </button> -->
+                          </button>
                         </div>
 
                         <div class="cmp-editor" style="margin-top:14px;">
@@ -1642,10 +1645,10 @@
                               <button type="button" class="cmp-tool" data-insert="row">Row</button>
                               <button type="button" class="cmp-tool" id="cmp-upload-btn">Upload asset</button>
                               <button type="button" class="cmp-tool" id="cmp-assets-toggle" aria-expanded="false">Assets (<span id="cmp-asset-count">0</span>)</button>
-                              <input id="cmp-file" type="file" accept="image/*" hidden>
+                              <input id="cmp-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
                             </div>
                           </div>
-                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="<p>Write an template</p>"></textarea>
+                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="Describe the email to generate, or write HTML directly."></textarea>
                           <div id="cmp-assets" class="cmp-assets" hidden></div>
                         </div>
 
@@ -1900,7 +1903,12 @@
   </script>
   <script type="module" src="../scripts/ui/toast.js"></script>
   <script type="module">
-import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/emailComposerEditor.js";
+import { uploadAndRewriteEmailImages } from "../scripts/api/emailAssets.js";
+import { initEmailComposerEditor } from "../scripts/ui/emailComposerEditor.js";
+import {
+  EMAIL_HTML_DOCUMENT_ERROR,
+  isFullEmailHtmlDocument,
+} from "../scripts/utils/emailHtmlDocument.js";
 /* Job composer. Create mode sits where the empty state is. Edit mode moves the same composer under the job being edited. */
 (() => {
   const composer = document.getElementById("job-composer");
@@ -1929,7 +1937,8 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
 
   let mode = "create";
   let editingId = null;
-  let submitLabel = "Create task";
+  let submitLabel = "Create schedule";
+  const busyControlStates = new Map();
   let scheduleNameFallback = "";
   const capitalizeScheduleName = (value) => String(value || "")
     .trim()
@@ -1972,8 +1981,6 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
   window.bzComposer.onUpdate = window.bzComposer.onUpdate || (async () => {
     throw new Error("Updating is not connected yet.");
   });
-  window.bzComposer.uploadAsset = window.bzComposer.uploadAsset || readImageAsDataUrl;
-
   const ymd = (d) => d.toISOString().slice(0, 10);
 
   function clearInvalidFields() {
@@ -2072,7 +2079,17 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
   }
 
   function setBusy(busy) {
-    createButton.disabled = busy;
+    if (busy) {
+      for (const control of form.querySelectorAll("button, input, select, textarea")) {
+        if (!busyControlStates.has(control)) busyControlStates.set(control, control.disabled);
+        control.disabled = true;
+      }
+    } else {
+      for (const [control, wasDisabled] of busyControlStates) {
+        control.disabled = wasDisabled;
+      }
+      busyControlStates.clear();
+    }
     createButton.textContent = busy ? "Saving..." : submitLabel;
   }
 
@@ -2112,7 +2129,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     );
   }
 
-  initEmailComposerEditor({
+  const emailEditor = initEmailComposerEditor({
     root: form,
     bodyInput,
     subjectInput,
@@ -2124,7 +2141,6 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     previewButton: document.getElementById("cmp-preview"),
     previewPanel: document.getElementById("cmp-preview-panel"),
     previewFrame: document.getElementById("cmp-preview-frame"),
-    uploadAsset: (file) => window.bzComposer.uploadAsset(file),
     onChange: () => document.dispatchEvent(new CustomEvent("schedule-template-change")),
     onError: showError,
   });
@@ -2208,14 +2224,15 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     clearEditedFieldError(document.getElementById("sheet-plan-summary")),
   );
 
-  function closeEditor({ skipPrompt = false } = {}) {
+  async function closeEditor({ skipPrompt = false } = {}) {
+    if (busyControlStates.size && !skipPrompt) return;
     if (!skipPrompt && mode === "create" && hasComposerContent()) {
       const save = window.confirm(
         "Save this schedule and its Sheets settings as a local draft before closing? The project-level Google Sheets connection will remain available either way.",
       );
       if (save) {
         try {
-          saveCurrentDraft();
+          await saveCurrentDraft();
           window.bzComposer.toast?.("success", "Draft saved.");
         } catch (error) {
           showError(error.message || "Could not save this draft.");
@@ -2246,7 +2263,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     editingId = null;
     resetForm();
     window.bzComposer.setSheetPlan?.(null);
-    setHeading("New schedule", "Create task", "Set when this email goes out and design the message.");
+    setHeading("New schedule", "Create schedule", "Set when this email goes out and design the message.");
     clearError();
     openEditor();
     window.bzComposer.refreshSender?.();
@@ -2282,7 +2299,7 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     timeInput.value = draft.time || "09:00";
     howSelect.value = draft.how || "once";
     howSelect.dispatchEvent(new Event("change", { bubbles: true }));
-    setHeading("Edit saved draft", "Create task", "Complete the schedule details to create this task.");
+    setHeading("Edit saved draft", "Create schedule", "Complete the schedule details to create this schedule.");
     clearError();
     openEditor();
     window.bzComposer.refreshSender?.();
@@ -2328,11 +2345,24 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     };
   }
 
-  function saveCurrentDraft() {
+  async function saveCurrentDraft() {
+    if (!isFullEmailHtmlDocument(bodyInput.value)) {
+      throw new Error(EMAIL_HTML_DOCUMENT_ERROR);
+    }
     if (typeof window.bzComposer.saveDraft !== "function") {
       throw new Error("Saving drafts is not available right now.");
     }
-    return window.bzComposer.saveDraft(currentDraft());
+    setBusy(true);
+    try {
+      const draft = currentDraft();
+      const prepared = await uploadAndRewriteEmailImages(draft.body, emailEditor.getUploadFiles());
+      draft.body = prepared.html;
+      bodyInput.value = prepared.html;
+      emailEditor.applyUploadedMappings(prepared.uploads);
+      return window.bzComposer.saveDraft(draft);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function hasComposerContent() {
@@ -2368,6 +2398,13 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
   window.bzComposer.openCopy = openCopy;
   window.bzComposer.hideForSheets = hideEditorForSheets;
   window.bzComposer.showAfterSheets = showEditorAfterSheets;
+  window.bzComposer.getSelectedTemplateResources = () => {
+    const sheetPlan = window.bzComposer.getSheetPlan?.() || null;
+    return {
+      selectedAssetPaths: emailEditor.getUploadFiles().map(({ relativePath }) => relativePath),
+      dataVariables: Object.keys(sheetPlan?.variableColumns || {}),
+    };
+  };
 
   closeButton.addEventListener("click", () => closeEditor());
   cancelButton?.addEventListener("click", () => closeEditor());
@@ -2375,10 +2412,10 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     if (event.target === composer) closeEditor();
   });
 
-  saveDraftButton?.addEventListener("click", () => {
+  saveDraftButton?.addEventListener("click", async () => {
     try {
       setScheduleName(currentDraft().name);
-      saveCurrentDraft();
+      await saveCurrentDraft();
       window.bzComposer.toast?.("success", "Draft saved.");
       closeEditor({ skipPrompt: true });
     } catch (err) {
@@ -2404,6 +2441,10 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!isFullEmailHtmlDocument(bodyInput.value)) {
+      showError(EMAIL_HTML_DOCUMENT_ERROR, [bodyInput]);
+      return;
+    }
     updateScheduleTimeConstraints();
     clearError();
 
@@ -2541,6 +2582,10 @@ import { initEmailComposerEditor, readImageAsDataUrl } from "../scripts/ui/email
     setBusy(true);
 
     try {
+      const prepared = await uploadAndRewriteEmailImages(draft.body, emailEditor.getUploadFiles());
+      draft.body = prepared.html;
+      bodyInput.value = prepared.html;
+      emailEditor.applyUploadedMappings(prepared.uploads);
       if (mode === "edit") {
         await window.bzComposer.onUpdate(editingId, draft);
       } else {

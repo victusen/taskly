@@ -12,6 +12,7 @@ import googleSheetsRoute from './routes/googleSheetsRoute.js';
 import feedbackRoute from "./routes/feedbackRoute.js";
 import invitationRoute from "./routes/invitationRoute.js";
 import dashboardRoute from "./routes/dashboardRoute.js";
+import emailAssetRoute from "./routes/emailAssetRoute.js";
 import { startScheduler } from "./workers/startScheduler.js";
 import { getPlannerStatus } from "./workers/planDay.js";
 import { getBillingExpiryStatus } from "./workers/expireBillingPlans.js";
@@ -116,6 +117,7 @@ app.use('/api/google-sheets', googleSheetsRoute);
 app.use("/api/feedback", feedbackRoute);
 app.use("/api/invitations", invitationRoute);
 app.use("/api/dashboard", dashboardRoute);
+app.use("/api/email-assets", emailAssetRoute);
 
 app.use((err, req, res, next) => {
   console.error("[UNHANDLED]", err);

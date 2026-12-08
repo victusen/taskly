@@ -15,15 +15,6 @@ export function getNextTemplateVariableName(template) {
   return `{name${index}}`;
 }
 
-export function readImageAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error("Could not read that file."));
-    reader.readAsDataURL(file);
-  });
-}
-
 export function initEmailComposerEditor({
   root,
   bodyInput,
@@ -36,7 +27,6 @@ export function initEmailComposerEditor({
   previewButton,
   previewPanel,
   previewFrame,
-  uploadAsset = readImageAsDataUrl,
   onChange = () => {},
   onError = () => {},
 }) {
@@ -45,6 +35,18 @@ export function initEmailComposerEditor({
   }
 
   const assets = [];
+  const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+  function makeRelativePath(file) {
+    const token = globalThis.crypto.randomUUID();
+    const safeName = file.name
+      .split(/[\\/]/)
+      .pop()
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .replace(/^\.+/, "")
+      .slice(0, 120) || "image";
+    return `images/${token}/${safeName}`;
+  }
 
   function insertAtCursor(text, caretOffset = text.length) {
     const start = bodyInput.selectionStart;
@@ -104,7 +106,7 @@ export function initEmailComposerEditor({
       item.title = asset.name;
 
       const image = document.createElement("img");
-      image.src = asset.url;
+      image.src = asset.previewUrl || asset.url;
       image.alt = "";
 
       const label = document.createElement("span");
@@ -119,29 +121,41 @@ export function initEmailComposerEditor({
   }
 
   uploadButton.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", async () => {
-    const file = fileInput.files?.[0];
+  fileInput.addEventListener("change", () => {
+    const files = [...(fileInput.files || [])];
     fileInput.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      onError("Choose an image file.");
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      onError("Images must be 2 MB or smaller.");
-      return;
-    }
+    if (!files.length) return;
 
-    try {
-      const url = await uploadAsset(file);
-      if (typeof url !== "string" || !url) throw new Error("Could not read that file.");
-      assets.push({ name: file.name, url });
+    const errors = [];
+    for (const file of files) {
+      if (!allowedImageTypes.has(file.type)) {
+        errors.push(`${file.name}: choose a PNG, JPEG, GIF, or WebP image.`);
+        continue;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        errors.push(`${file.name}: images must be 2 MB or smaller.`);
+        continue;
+      }
+
+      try {
+        const relativePath = makeRelativePath(file);
+        assets.push({
+          name: file.name,
+          url: relativePath,
+          relativePath,
+          file,
+          previewUrl: URL.createObjectURL(file),
+        });
+      } catch (error) {
+        errors.push(`${file.name}: ${error.message || "Could not add this image."}`);
+      }
+    }
+    if (assets.length) {
       renderAssets();
       assetsBox.hidden = false;
       assetsToggle.setAttribute("aria-expanded", "true");
-    } catch (error) {
-      onError(error.message || "Upload failed.");
     }
+    if (errors.length) onError(errors.join("\n"));
   });
 
   assetsToggle.addEventListener("click", () => {
@@ -158,9 +172,31 @@ export function initEmailComposerEditor({
       if (isVisible) return;
 
       const previewDocument = previewFrame.contentDocument || previewFrame.contentWindow.document;
+      const previewHtml = new DOMParser().parseFromString(bodyInput.value, "text/html");
+      for (const image of previewHtml.querySelectorAll("img[src]")) {
+        const asset = assets.find(({ relativePath }) => relativePath === image.getAttribute("src"));
+        if (asset) image.setAttribute("src", asset.previewUrl);
+      }
       previewDocument.open();
-      previewDocument.write(bodyInput.value.trim() || "<p style='color:#999;font-size:13px;padding:16px;'>Nothing to preview yet.</p>");
+      previewDocument.write(previewHtml.documentElement.outerHTML || "<p style='color:#999;font-size:13px;padding:16px;'>Nothing to preview yet.</p>");
       previewDocument.close();
     });
   }
+
+  return {
+    getUploadFiles: () => assets.map(({ relativePath, file }) => ({
+      relativePath,
+      file,
+    })),
+    applyUploadedMappings(mappings) {
+      const urls = new Map(mappings.map(({ relativePath, fileUrl }) => [relativePath, fileUrl]));
+      let updated = false;
+      for (const asset of assets) {
+        if (!urls.has(asset.relativePath)) continue;
+        asset.url = urls.get(asset.relativePath);
+        updated = true;
+      }
+      if (updated) renderAssets();
+    },
+  };
 }

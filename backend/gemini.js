@@ -1,13 +1,42 @@
 import { GoogleGenAI } from "@google/genai";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { ENV } from "./config/env.js";
 
-if (!ENV.GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY in backend/.env.");
-const ai = new GoogleGenAI({ apiKey: ENV.GEMINI_API_KEY });
+function csvCell(value) {
+  return `"${String(value ?? "").replaceAll('"', '""').replace(/[\r\n]+/g, " ")}"`;
+}
 
-const clientMessage = "I met some young guys at a workshop,preparing for an event - the main event which I taught in, the guys there were really nice, they enjoyed having us come to . After the wokrshop they came around for the main event, 4 or five of them from where they work - E-Douglas Technologies, I took some pictures with them, really wholesome moment, at the event they learnt about AI, how to build with AI and they participated in the mini hackathon they hosted at the event, they didnt win but it was fun and a learning experience. GLAD FOR THEM. This email should be tailored to each of them bzade.app website will handle how it is scheduled and runs but theyll each get personalized mails. The email should be a simple thank you email for attending the event and participating in the mini hackathon, and also a follow up on the workshop they attended. The email should be professional, but also friendly and personable. The email should also include a link to the Bzade website and tell them it was built me Victor Usen. Remeber to introduce me as Victor Usen who came from gdg devfest community and taught about Google Ai Studio at AfricInnovate."
+export function buildEmailTemplateContextCsv(context = {}) {
+  if (context == null) context = {};
+  const rows = [];
+  for (const path of context.selectedAssetPaths || []) {
+    rows.push(["image_path", "img_src", path]);
+  }
+  for (const name of context.dataVariables || []) {
+    rows.push(["data_variable", "token", `{${name}}`]);
+  }
+  return rows.length
+    ? [["category", "name", "value"], ...rows].map((row) => row.map(csvCell).join(",")).join("\n")
+    : "";
+}
 
-console.time("Execution Time");
-async function main() {
+export async function generateEmailTemplateContent(
+  clientMessage,
+  templateContext = {},
+  aiClient,
+) {
+  if (typeof clientMessage !== "string" || !clientMessage.trim()) {
+    throw new Error("An email description is required.");
+  }
+  if (!ENV.GEMINI_API_KEY && !aiClient) {
+    throw new Error("Missing GEMINI_API_KEY in backend/.env.");
+  }
+  const ai = aiClient || new GoogleGenAI({ apiKey: ENV.GEMINI_API_KEY });
+  const contextCsv = buildEmailTemplateContextCsv(templateContext);
+  const contextPrompt = contextCsv
+    ? `\n\nThe following CSV contains only the user's selected image paths and available data variables. Use the exact image paths as image src values and the exact variable tokens when relevant. Do not invent additional image URLs or data variables.\n${contextCsv}`
+    : "";
   const response = await ai.models.generateContent({
     model: "gemini-3.5-flash-lite",
     contents: `You are a professional CRM Manager and Email Marketing Specialist who has vast expertise in writting and creating professional email templates from Bzade(no other company) but you are somethings assigned to work with other groups/organization to assist users. "${clientMessage}". The quoted text is the description from your boss on what he wants you to send out next. He does not like weird email texts except he states he simply wants something simple. Your template must  be top, a professional emailing marketing designer's level, using custom fonts consistently as the user will specify or Raleway rather than gmails default. These are further descriptions of what you must/must not spit out to the user:
@@ -20,6 +49,10 @@ async function main() {
     vi.  Do not respond to their message. Study what the user wants to be in the template, put professional thought into it, get the template together and spit exactly that template to output. No additional text outside of the "<DOCT... </html>" is entertained for the output we want.
     vii. The template must be responsive and work on all devices, including mobile, tablet, and desktop. Depending on the content.
     viii. Use Sans font. Think of the email described pick a font, think of the users device as they are different from our device so fonts should be chosen and loaded from google font so when they land on the users device they dont go back to default and look weird. 
+    ix. Space words properly, do not squish words together, use proper spacing and padding for the template to look professional and clean.
+    x. Do not act on your own accord if the user specifically has not added their photo or logos to use or provided links to use, do not add any logos or images or links that are not provided by the user. Do not use any other links in the template.
+    xi. Read the spreadsheet variables, also the one  provided by the user and use the variables in the template to personalize the email for each recipient.
+    xii. If the user has selected an image(s), use them in the template, do not use any other images or logos or links that are not provided by the user.
 
     How a template can look like:
     <!doctype html>
@@ -86,74 +119,41 @@ async function main() {
       </table>
     </body>
     </html>
-    which as well can be longer depending how what the user wants. The email template for the client has nothing to do with the template shown here to you, rather it is an example of a creative template example especially also as responsiveness is involved because it must be responsive on both sides, whether laptop, tablet or mobile so the padding on mobile does not squish on mobile. Take responsibility on the template created in terms of responsiveness it is important. 
+    which as well can be longer depending how what the user wants in it. This email is an example of a creative template example as professional responsiveness is involved because the template must be perfectly responsive, well spaced, properly padded and paddings properly adjusted across screen sizes: tablet, mobile, pc templated gmail.com screensize so a rigid padding dont squash how the template looks on mobile.
 
-    I do not like this template: <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Raleway:wght@400;600&display=swap');
-    body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
-    table { border-spacing: 0; }
-    td { padding: 0; }
-    img { border: 0; }
-    body, table, td, p, a, h3, h4 { font-family: 'Raleway', sans-serif; }
-    .wrapper { width: 100%; table-layout: fixed; background-color: #f7f7f7; padding-bottom: 40px; }
-    .main { background-color: #ffffff; width: 100%; max-width: 600px; margin: 0 auto; }
-    p { font-size: 17px; line-height: 1.6; color: #333333; margin: 0 0 20px 0; }
-    h3 { font-size: 22px; color: #1a1a1a; margin: 0 0 16px 0; }
-    h4 { font-size: 19px; color: #444444; margin: 0 0 12px 0; }
-    .content { padding: 40px; }
-    .button-container { padding: 20px 0; }
-    .button { background-color: #000000; color: #ffffff; padding: 14px 25px; text-decoration: none; border-radius: 4px; font-weight: 600; display: inline-block; }
-    @media only screen and (max-width: 600px) {
-      .content { padding: 20px !important; }
-      p { font-size: 16px !important; }
-    }
-  </style>
-</head>
-<body style="margin: 0; padding: 0; background-color: #f7f7f7;">
-  <center class="wrapper">
-    <table class="main" role="presentation" cellpadding="0" cellspacing="0">
-      <tr>
-        <td class="content">
-          <h3>Following up on our proposal</h3>
-          <p>I hope this email finds you well. I am writing to follow up on the offer werecently submitted for your review.</p>
-          
-          <p>We have carefully considered your request regarding the budget. While our professional valuation stands at 150000 dollars to ensure the full scope of quality and delivery, we understand the current constraints you are working within.</p>
-          
-          <h4>Next steps</h4>
-          <p>Could you please let us know if you are prepared to move forward with the current offer? We are eager to align on these terms and begin our collaboration.</p>
-          
-          <table class="button-container" role="presentation" cellpadding="0" cellspacing="0">
-            <tr>
-              <td>
-                <a href="#" class="button">Review Offer Details</a>
-              </td>
-            </tr>
-          </table>
-          
-          <p style="margin-top: 20px;">I look forward to hearing your thoughts on this.</p>
-          <p>Best regards,<br>Bzade Team</p>
-        </td>
-      </tr>
-    </table>
-  </center>
-</body>
-</html> if it is to be a plain text template, it is to be just that, if it is to be a template email or the user wants something that you have studied that would love to come out as a template email let it be just that. 
-    
-    Note that the logo of this template has nothing to do with the logo of the user sending this prompt. Do not choose a logo/svg based on a reference given to you, what you use must only be pertent to what is asked of you in the quoted text to write for them. Do not add a title element into the HTML.
+    Here is another template e.g for context of the styling, it features simplicity, plainness, clarity, ease, directness, and naturalness spacing or words alike, use of clear color, font decision use, responsive font sizing, look at this template not as the exact reference to use but as another 1/1000000 creative email templates examples you can come up with that has what the user has described in mind.
 
-The font sizings now does not mean all templates generated must have text larger than the default or always be white card with round corners on grey as my reference shows you. You must be creative, use font sizings where necessary as a professional designer will depending on the content of the email.
+    Note that the logo of this templates have nothing to do with the logo of the user sending this prompt. Do not choose a logo/svg based on a reference given to you, what you use must only be pertent to what is asked of you in the quoted text to write for them. Do not add a title element into the HTML.
 
-    Inside the the whole html should contain all the styles it needs for the email. The likely type of templates the user wants is the kind you see large F500 companies like Google, Facebook, Render.com, boundless etc send out, where on browser gmail.com they are centered, clean spaced, etc. We do not want it to looking weird.`,
+The font sizings here don't mean all templates generated must have text same size as the gmail default or always be white card with round corners on grey as the reference shown. You must be creative, use fonts as a professional designer depending on the context of the email.
+
+    Inside the the whole html should contain all the styles it needs for the email. The likely type of templates the user wants are the kinds F500 companies: Google, Facebook, Render.com, boundless etc send out, where on browser gmail.com they are centered, clean spaced, etc. I don't want it weird generic.
+
+    ${contextPrompt}`,
   });
 
-  console.log(response.text);
+  return response.text || "";
 }
-console.timeEnd("Execution Time");
 
-main();
+async function main() {
+  const clientMessage = process.argv.slice(2).join(" ").trim();
+  if (!clientMessage) {
+    throw new Error(
+      'Provide the client message as an argument, e.g. node gemini.js "Write a welcome email."',
+    );
+  }
+
+  console.time("Gemini template generation");
+  try {
+    console.log(await generateEmailTemplateContent(clientMessage));
+  } finally {
+    console.timeEnd("Gemini template generation");
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

@@ -66,6 +66,12 @@ let dashboardProjectRenderVersion = 0;
 let dashboardMetricsPeriod = "7d";
 let dashboardMetricsRequestVersion = 0;
 let selectedProjectType = null;
+const DASHBOARD_PERIOD_LABELS = Object.freeze({
+  "3h": "SUCCESSFUL RUNS IN 3H",
+  "1d": "SUCCESSFUL RUNS IN 1D",
+  "7d": "SUCCESSFUL RUNS IN 7D",
+  "30d": "SUCCESSFUL RUNS IN 30D",
+});
 
 const session = await requireAuth();
 if (!session) throw new Error("Authentication required.");
@@ -132,6 +138,10 @@ function formatMetric(value) {
 
 async function refreshDashboardMetrics({ notifyError = true } = {}) {
   const requestVersion = ++dashboardMetricsRequestVersion;
+  const periodLabel = document.getElementById("metric-sent-period-label");
+  if (periodLabel) {
+    periodLabel.textContent = DASHBOARD_PERIOD_LABELS[dashboardMetricsPeriod];
+  }
   const setMetric = (id, value) => {
     const element = document.getElementById(id);
     if (element) element.textContent = value;

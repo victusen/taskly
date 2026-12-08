@@ -59,7 +59,12 @@ const OPTIONS = {
 };
 
 export function cleanEmailHtml(raw) {
-  return sanitizeHtml(String(raw ?? ""), OPTIONS).trim();
+  const source = String(raw ?? "").trim();
+  const isFullHtmlDocument = /^<!doctype\s+html\s*>\s*<html(?:\s|>)/i.test(source);
+  const cleaned = sanitizeHtml(source, OPTIONS).trim();
+  return isFullHtmlDocument && /^<html(?:\s|>)/i.test(cleaned)
+    ? `<!DOCTYPE html>${cleaned}`
+    : cleaned;
 }
 
 /* Plain text bodies: remove NUL bytes and outer spaces. */

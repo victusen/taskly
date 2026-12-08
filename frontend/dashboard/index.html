@@ -304,18 +304,14 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 28px;
+      align-items: start;
     }
     .dp-status-summary {
       display: flex;
       flex-direction: column;
-      justify-content: center;
-      padding: 8px 0 16px 28px;
+      justify-content: flex-start;
+      padding: 0 0 16px 28px;
       border-left: 1px solid #e5e7eb;
-    }
-    .dp-status-summary-label {
-      margin-bottom: 8px;
-      color: #6b7280;
-      font-size: 13px;
     }
     .dp-status-summary-value {
       color: #111827;
@@ -949,7 +945,10 @@
               <div class="dp-status-row"><span>Cancelled</span><span class="dp-status-value" id="metric-status-cancelled">0</span></div>
             </div>
             <div class="dp-status-summary">
-              <span class="dp-status-summary-label">Successful runs in selected period</span>
+              <div class="dp-metric-label">
+                <span class="dot green" aria-hidden="true"></span>
+                <span id="metric-sent-period-label">SUCCESSFUL RUNS IN 7D</span>
+              </div>
               <strong class="dp-status-summary-value" id="metric-sent-period">0</strong>
             </div>
           </div>

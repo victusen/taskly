@@ -15,9 +15,7 @@ import {
 import { inspectTemplateVariables } from "../scripts/utils/scheduleSheets.js";
 import { openConnectModal, openDatabaseConnectModal } from "../scripts/ui/connectModal.js?v=20261118";
 import { initPaymentModal } from "../scripts/payments/paymentModal.js";
-import { sendNow } from "../scripts/api/schedules.js";
-// Re-enable email generation only when the feature is approved for deployment.
-// import { generateEmailTemplate } from "../scripts/api/schedules.js";
+import { generateEmailTemplate, sendNow } from "../scripts/api/schedules.js";
 import { nextScheduleCopyName } from "../scripts/utils/scheduleCopyName.js";
 import {
   loadProject,
@@ -116,23 +114,33 @@ let spreadsheetColumns = [];
 if (connectGmailBtn) connectGmailBtn.disabled = true;
 if (mailAccountBtn) mailAccountBtn.disabled = true;
 
-/*
-Auto-generation remains disabled until the feature is approved for deployment.
 const autoGenerateButton = document.getElementById("cmp-auto-generate");
+const autoGenerateButtonContent = autoGenerateButton?.innerHTML || "";
 autoGenerateButton?.addEventListener("click", async () => {
-  const description = emailBodyInput?.value.trim() || "";
-  if (!description) {
+  const description = emailBodyInput?.value || "";
+  const trimmedDescription = description.trim();
+  if (!trimmedDescription) {
     showToast("warning", "Describe the email you want to send first.");
     emailBodyInput?.focus();
     return;
   }
+  if (trimmedDescription.length > 5_000) {
+    showToast("warning", "Keep the email description under 5,000 characters.");
+    emailBodyInput?.focus();
+    return;
+  }
 
-  const originalContent = autoGenerateButton.innerHTML;
   autoGenerateButton.disabled = true;
-  autoGenerateButton.textContent = "Generating...";
+  autoGenerateButton.setAttribute("aria-busy", "true");
+  autoGenerateButton.innerHTML = '<span class="cmp-auto-generate-spinner" aria-hidden="true"></span><span>Generating...</span>';
   try {
-    const result = await generateEmailTemplate(description);
-    if (!result?.data?.html) throw new Error("The generated email template was empty.");
+    const result = await generateEmailTemplate(
+      description,
+      window.bzComposer?.getSelectedTemplateResources?.() || {},
+    );
+    if (typeof result?.data?.html !== "string" || !result.data.html.trim()) {
+      throw new Error("Gemini returned an empty email template. Try revising your description.");
+    }
     emailBodyInput.value = result.data.html;
     emailBodyInput.dispatchEvent(new Event("input", { bubbles: true }));
     showToast("success", "Email template generated. Review it before saving.");
@@ -140,10 +148,10 @@ autoGenerateButton?.addEventListener("click", async () => {
     showToast("error", error.message || "Could not generate the email template.");
   } finally {
     autoGenerateButton.disabled = false;
-    autoGenerateButton.innerHTML = originalContent;
+    autoGenerateButton.setAttribute("aria-busy", "false");
+    autoGenerateButton.innerHTML = autoGenerateButtonContent;
   }
 });
-*/
 
 // Helper functions
 const esc = (value) =>

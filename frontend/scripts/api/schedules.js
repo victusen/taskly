@@ -38,9 +38,9 @@ export function sendNow(payload) {
   });
 }
 
-export function generateEmailTemplate(description) {
+export function generateEmailTemplate(description, templateContext = {}) {
   return authenticatedFetch("/api/schedules/generate-email", {
     method: "POST",
-    body: JSON.stringify({ description }),
+    body: JSON.stringify({ description, templateContext }),
   });
 }
