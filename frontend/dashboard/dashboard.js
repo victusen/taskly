@@ -484,8 +484,8 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
               <path d="M16.5 20.6V15.4M16.5 15.4L21 12.8M16.5 15.4L12 12.8"/>
             </svg>
           </div>
-          <h4 class="no-projects-title">No projects created yet</h4>
-          <p class="no-projects-sub">Create your first Bzade project to configure email automations and scheduled tasks.</p>
+          <h4 class="no-projects-title">Create your first project</h4>
+          <p class="no-projects-sub">Bring your email automations and scheduled messages together in one place. Add a project to get started.</p>
         </div>
       `;
     }
