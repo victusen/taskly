@@ -49,6 +49,20 @@ test("Gmail raw messages contain From and To plus only populated Cc and Bcc head
   assert.match(Buffer.from(withBcc, "base64url").toString("utf8"), /^Bcc: archive@example\.com\r\n/m);
 });
 
+test("Gmail raw messages support HTML notification bodies", () => {
+  const raw = buildRawMessage({
+    from: "sender@example.com",
+    recipients: ["owner@example.com"],
+    subject: "New project",
+    body: "<h1>A project was created</h1>",
+    bodyType: "html",
+  });
+  const message = Buffer.from(raw, "base64url").toString("utf8");
+
+  assert.match(message, /^Content-Type: text\/html; charset=UTF-8\r\n/m);
+  assert.match(message, /<h1>A project was created<\/h1>$/);
+});
+
 test("mailbox verification messages identify Bzade and include the one-time code", () => {
   const raw = buildVerificationCodeMessage({
     emailAddress: "hello@example.com",

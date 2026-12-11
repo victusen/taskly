@@ -11,6 +11,7 @@ const SENDER_NAME = "no-reply";
 const REPLY_TO_EMAIL = "Victor@bzade.app";
 const SUBJECT = "[Bzade] Confirm Your Custom Email Domain";
 export const VERIFICATION_SENDER_EMAIL = SENDER_EMAIL;
+export const BZADE_NOTIFICATION_EMAIL = REPLY_TO_EMAIL;
 
 function getSenderCredentials() {
   const encryptedCredentials = {
@@ -141,7 +142,13 @@ export async function sendVerificationCodeEmail({ emailAddress, userName, code }
   }
 }
 
-export async function sendVerificationSenderTextEmail({ recipient, bcc = [], subject, body }) {
+export async function sendVerificationSenderEmail({
+  recipient,
+  bcc = [],
+  subject,
+  body,
+  bodyType = "text",
+}) {
   const gmail = await getSenderGmailClient();
   const safeSubject = String(subject || "Bzade notification")
     .replace(/[\r\n\u0000-\u001f\u007f]/g, " ")
@@ -158,7 +165,7 @@ export async function sendVerificationSenderTextEmail({ recipient, bcc = [], sub
     replyTo: REPLY_TO_EMAIL,
     subject: encodedSubject,
     body,
-    bodyType: "text",
+    bodyType,
   });
   try {
     await gmail.users.messages.send({
@@ -169,4 +176,8 @@ export async function sendVerificationSenderTextEmail({ recipient, bcc = [], sub
     console.error("[BZADE NOTIFICATION EMAIL] Gmail rejected the message:", error?.response?.status || error.code || "unknown");
     throw new Error("The Bzade notification email could not be sent.");
   }
+}
+
+export async function sendVerificationSenderTextEmail(options) {
+  return sendVerificationSenderEmail({ ...options, bodyType: "text" });
 }

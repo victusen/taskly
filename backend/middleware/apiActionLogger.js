@@ -1,0 +1,152 @@
+import { randomUUID } from "node:crypto";
+
+const ACTIONS = [
+  ["POST", /^\/api\/schedules\/generate-email\/?$/, "email_template.generate"],
+  ["POST", /^\/api\/schedules\/send-now\/?$/, "schedule.send_now"],
+  ["POST", /^\/api\/schedules\/?$/, "schedule.create"],
+  ["GET", /^\/api\/schedules\/?$/, "schedule.list"],
+  ["PATCH", /^\/api\/schedules\/[^/]+\/?$/, "schedule.update"],
+  ["POST", /^\/api\/schedules\/[^/]+\/pause\/?$/, "schedule.pause"],
+  ["POST", /^\/api\/schedules\/[^/]+\/resume\/?$/, "schedule.resume"],
+  ["DELETE", /^\/api\/schedules\/[^/]+\/?$/, "schedule.cancel"],
+  ["POST", /^\/api\/email-assets\/presign\/?$/, "email_images.prepare_upload"],
+  ["GET", /^\/api\/google-sheets\/oauth\/start\/?$/, "google_sheets.connect.start"],
+  ["GET", /^\/api\/email-connections\/google\/start\/?$/, "email_connection.google.start"],
+  ["GET", /^\/api\/email-connections\/google\/callback\/?$/, "google_oauth.callback"],
+];
+
+function safeId(value) {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const result = String(value).trim();
+  return result && result.length <= 200 && !/[\u0000-\u001f\u007f]/.test(result)
+    ? result
+    : null;
+}
+
+function firstValue(...values) {
+  for (const value of values) {
+    const result = safeId(value);
+    if (result) return result;
+  }
+  return null;
+}
+
+function getCountry(req) {
+  const rawCode = req.headers?.["cf-ipcountry"] || req.get?.("cf-ipcountry") || "";
+  const countryCode = String(rawCode).trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(countryCode) || countryCode === "XX") return null;
+
+  const countryName = new Intl.DisplayNames(["en"], { type: "region" }).of(countryCode);
+  return {
+    code: countryCode,
+    name: countryName || countryCode,
+    source: "cf-ipcountry",
+  };
+}
+
+function getPath(req) {
+  return String(req.path || req.originalUrl || req.url || "/")
+    .split("?", 1)[0]
+    .slice(0, 512);
+}
+
+function getAction(method, path) {
+  return ACTIONS.find(([actionMethod, pattern]) => actionMethod === method && pattern.test(path))?.[2]
+    || `${method.toLowerCase()} ${path}`;
+}
+
+function getPathId(path, pattern) {
+  return path.match(pattern)?.[1] || null;
+}
+
+export function buildApiActionLog(req, statusCode, durationMs, timestamp = new Date()) {
+  const method = String(req.method || "UNKNOWN").toUpperCase();
+  const path = getPath(req);
+  const userId = firstValue(req.auditContext?.userId, req.user?.id);
+  const params = req.params || {};
+  const body = req.body || {};
+  const query = req.query || {};
+  const rawSchedulePathId = getPathId(path, /^\/api\/schedules\/([^/]+)(?:\/|$)/);
+  const schedulePathId = ["generate-email", "send-now"].includes(rawSchedulePathId)
+    ? null
+    : rawSchedulePathId;
+  const projectPathId = getPathId(path, /^\/api\/projects\/([^/]+)(?:\/|$)/);
+  const spreadsheetPathId = getPathId(path, /^\/api\/google-sheets\/([^/]+)\/(?:sheets|columns)\/?$/);
+
+  return {
+    timestamp: timestamp.toISOString(),
+    event: "api_action",
+    request_id: req.requestId || null,
+    action: req.auditContext?.action || getAction(method, path),
+    method,
+    path,
+    outcome: req.auditContext?.outcome || (statusCode >= 400 ? "failure" : "success"),
+    status_code: statusCode,
+    result_code: safeId(req.auditContext?.resultCode),
+    duration_ms: Math.max(0, Math.round(durationMs)),
+    user_id: userId || "unauthenticated",
+    user_email: firstValue(req.auditContext?.userEmail, req.user?.email),
+    project_id: firstValue(
+      req.auditContext?.projectId,
+      params.projectId,
+      params.project_id,
+      body.project_id,
+      query.project_id,
+      projectPathId,
+    ),
+    schedule_id: firstValue(
+      req.auditContext?.scheduleId,
+      params.scheduleId,
+      body.schedule_id,
+      query.schedule_id,
+      schedulePathId,
+    ),
+    connection_id: firstValue(
+      req.auditContext?.connectionId,
+      params.connectionId,
+      body.connection_id,
+      body.email_connection_id,
+      query.connection_id,
+    ),
+    spreadsheet_id: firstValue(req.auditContext?.spreadsheetId, params.spreadsheetId, spreadsheetPathId),
+    connected_account_email: firstValue(req.auditContext?.connectedAccountEmail),
+    client_ip: safeId(req.ip),
+    country: getCountry(req),
+  };
+}
+
+export function apiActionLogger(req, res, next) {
+  if (!String(req.path || req.originalUrl || "").startsWith("/api/") || req.method === "OPTIONS") {
+    return next();
+  }
+
+  const startedAt = process.hrtime.bigint();
+  req.requestId = randomUUID();
+  res.setHeader("x-request-id", req.requestId);
+  const json = res.json;
+  res.json = function logJsonResult(body) {
+    const path = getPath(req);
+    const createdProjectId = req.method === "POST" && /^\/api\/projects\/?$/.test(path)
+      ? safeId(body?.data?.id || body?.data?.project_id)
+      : null;
+    const createdScheduleId = req.method === "POST" && /^\/api\/schedules(?:\/send-now)?\/?$/.test(path)
+      ? safeId(body?.data?.id || body?.data?.schedule?.id)
+      : null;
+    if (typeof body?.code === "string" || createdProjectId || createdScheduleId || body?.success === false) {
+      req.auditContext = {
+        ...req.auditContext,
+        ...(typeof body?.code === "string" ? { resultCode: body.code } : {}),
+        ...(createdProjectId ? { projectId: createdProjectId } : {}),
+        ...(createdScheduleId ? { scheduleId: createdScheduleId } : {}),
+        ...(body?.success === false ? { outcome: "failure" } : {}),
+      };
+    }
+    return json.call(this, body);
+  };
+  res.on("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+    const log = buildApiActionLog(req, res.statusCode, durationMs);
+    console.info(`[API_ACTION] ${JSON.stringify(log)}`);
+  });
+  return next();
+}

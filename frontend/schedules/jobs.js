@@ -16,6 +16,7 @@ import {
   inspectLegacyTemplateVariables,
   inspectTemplateVariables,
 } from "../scripts/utils/scheduleSheets.js";
+import { getTemplateGenerationRequest } from "../scripts/ui/emailComposerEditor.js";
 import { openConnectModal, openDatabaseConnectModal } from "../scripts/ui/connectModal.js?v=20261118";
 import { initPaymentModal } from "../scripts/payments/paymentModal.js";
 import { generateEmailTemplate, sendNow } from "../scripts/api/schedules.js";
@@ -114,43 +115,47 @@ let returnToComposerAfterSheetSetup = false;
 let spreadsheetFiles = [];
 let spreadsheetSheets = [];
 let spreadsheetColumns = [];
+let lastGeneratedEmailTemplate = "";
 if (connectGmailBtn) connectGmailBtn.disabled = true;
 if (mailAccountBtn) mailAccountBtn.disabled = true;
 
 const autoGenerateButton = document.getElementById("cmp-auto-generate");
 const autoGenerateButtonContent = autoGenerateButton?.innerHTML || "";
-const emailRefinementInput = document.getElementById("cmp-refinement");
 
 function isTemplateMarkup(value) {
   const parsed = new DOMParser().parseFromString(String(value || ""), "text/html");
   return parsed.head.children.length > 0 || parsed.body.children.length > 0;
 }
 
-for (const input of [emailBodyInput, emailRefinementInput]) {
-  input?.addEventListener("input", () => input.removeAttribute("aria-invalid"));
-}
+window.bzComposer = window.bzComposer || {};
+window.bzComposer.setGenerationTemplate = (template) => {
+  lastGeneratedEmailTemplate = isTemplateMarkup(template) ? String(template) : "";
+};
+window.bzComposer.clearGenerationTemplate = () => {
+  lastGeneratedEmailTemplate = "";
+};
+emailBodyInput?.addEventListener("input", () => {
+  emailBodyInput.removeAttribute("aria-invalid");
+});
 
 autoGenerateButton?.addEventListener("click", async () => {
   const editorContent = emailBodyInput?.value || "";
-  const refinement = emailRefinementInput?.value.trim() || "";
-  const hasExistingTemplate = isTemplateMarkup(editorContent);
-  const description = hasExistingTemplate
-    ? refinement
-    : [editorContent.trim(), refinement].filter(Boolean).join("\n\n");
+  const hasExistingTemplate = isTemplateMarkup(editorContent) || Boolean(lastGeneratedEmailTemplate);
+  const { description, currentTemplate } = getTemplateGenerationRequest({
+    editorContent,
+    previousTemplate: lastGeneratedEmailTemplate,
+    editorContainsTemplate: isTemplateMarkup(editorContent),
+  });
   if (!description) {
-    const target = hasExistingTemplate ? emailRefinementInput : emailBodyInput;
-    target?.setAttribute("aria-invalid", "true");
-    showToast("error", hasExistingTemplate
-      ? "Describe what you want to improve before generating again."
-      : "Describe the email you want to generate first.");
-    target?.focus();
+    emailBodyInput?.setAttribute("aria-invalid", "true");
+    showToast("error", "Describe the email you want to generate in the email design area first.");
+    emailBodyInput?.focus();
     return;
   }
   emailBodyInput?.removeAttribute("aria-invalid");
-  emailRefinementInput?.removeAttribute("aria-invalid");
   if (description.length > 5_000) {
     showToast("warning", "Keep the email description under 5,000 characters.");
-    (hasExistingTemplate ? emailRefinementInput : emailBodyInput)?.focus();
+    emailBodyInput?.focus();
     return;
   }
 
@@ -161,15 +166,17 @@ autoGenerateButton?.addEventListener("click", async () => {
     const result = await generateEmailTemplate(
       description,
       window.bzComposer?.getSelectedTemplateResources?.() || {},
-      { currentTemplate: hasExistingTemplate ? editorContent : "" },
+      { currentTemplate },
     );
     if (typeof result?.data?.html !== "string" || !result.data.html.trim()) {
       throw new Error("Gemini returned an empty email template. Try revising your description.");
     }
+    lastGeneratedEmailTemplate = result.data.html;
     emailBodyInput.value = result.data.html;
     emailBodyInput.dispatchEvent(new Event("input", { bubbles: true }));
-    if (emailRefinementInput) emailRefinementInput.value = "";
-    showToast("success", "Email template generated. Review it before saving.");
+    showToast("success", hasExistingTemplate
+      ? "Another email template generated. Review it before saving."
+      : "Email template generated. Review it before saving.");
   } catch (error) {
     showToast("error", error.message || "Could not generate the email template.");
   } finally {
@@ -246,9 +253,10 @@ function renderSheetSummary() {
   const clearButton = document.getElementById("sheet-plan-clear");
   const editButton = document.getElementById("sheet-plan-edit");
   const hasSelectedFile = Boolean(sheetPlan?.file);
+  const hasSelectedSheet = Boolean(hasSelectedFile && sheetPlan?.sheet);
   if (sheetPlanSummary) sheetPlanSummary.hidden = !hasSelectedFile;
   if (clearButton) clearButton.hidden = !hasSelectedFile;
-  if (editButton) editButton.hidden = !hasSelectedFile;
+  if (editButton) editButton.hidden = !hasSelectedSheet;
   if (!hasSelectedFile) return;
   if (!sheetPlan.sheet) {
     sheetPlanSummaryCopy.textContent = "Select a sheet tab to finish setup.";
@@ -261,11 +269,16 @@ function renderSheetSummary() {
     : `From row ${sheetPlan.startRow}; all populated recipients`;
   const account = scheduleDatabaseConnections.find((item) => item.id === sheetPlan.connection_id);
   sheetPlanSummaryCopy.textContent = "Spreadsheet recipients selected";
+  const variableMappings = Object.entries(sheetPlan.variableColumns || {});
+  const variableSummary = variableMappings.length
+    ? `Template variables: ${variableMappings.map(([name, column]) => `{{${name}}} (column ${column})`).join(", ")}`
+    : "Template variables: None";
   sheetPlanSummaryList.append(
     el("li", "", `Google account: ${account?.account_email || "Reconnect this account"}`),
     el("li", "", `Spreadsheet: ${sheetPlan.file.name}`),
     el("li", "", `Sheet: ${sheetPlan.sheet.title}`),
     el("li", "", `Email column: ${sheetPlan.emailColumn || "Choose in spreadsheet setup"}`),
+    el("li", "", variableSummary),
     el("li", "", range),
   );
 }
@@ -990,6 +1003,7 @@ document.getElementById("sheet-picker-add-variable")?.addEventListener("click", 
   if (sheetPickerVariableName) sheetPickerVariableName.value = "";
   renderVariableTags();
   renderPickerVariables();
+  renderSheetSummary();
   setSheetPickerMessage(`Added {{${name}}} from column ${column}.`);
 });
 document.getElementById("sheet-picker-apply")?.addEventListener("click", () => {
@@ -1264,9 +1278,17 @@ function renderRows() {
       <div class="schedule-table-scroll">
         <table class="schedule-table">
           <thead><tr>
-            <th class="schedule-select-cell">Select</th>
-            <th>Name</th><th>Type</th><th>Repeat</th><th class="schedule-created-column">Created at</th><th class="schedule-last-run-column">Last run</th><th class="schedule-next-run-column">Next run</th><th>Recipients</th><th>Times run</th><th>Status</th>
-            <th aria-label="More actions"></th>
+            <th class="schedule-select-cell" scope="col" title="Select schedules">Select</th>
+            <th scope="col" title="Schedule name">Name</th>
+            <th scope="col" title="Schedule type">Type</th>
+            <th scope="col" title="Repeat frequency">Repeat</th>
+            <th class="schedule-created-column" scope="col" title="Date and time the schedule was created">Created at</th>
+            <th class="schedule-last-run-column" scope="col" title="Date and time the schedule last ran">Last run</th>
+            <th class="schedule-next-run-column" scope="col" title="Date and time the schedule will run next">Next run</th>
+            <th scope="col" title="Number of recipients">Recipients</th>
+            <th scope="col" title="Number of completed runs">Times run</th>
+            <th scope="col" title="Current schedule status">Status</th>
+            <th scope="col" aria-label="More actions" title="More schedule actions"></th>
           </tr></thead>
           <tbody>${tableRows}</tbody>
         </table>

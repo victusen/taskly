@@ -714,16 +714,24 @@
     .cmp-asset span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cmp-asset-remove { position: absolute; top: 8px; right: 8px; display: grid; width: 20px; height: 20px; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; background: rgba(17,24,39,.48); color: #fff; font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
     .cmp-asset-remove:hover, .cmp-asset-remove:focus-visible { background: rgba(17,24,39,.78); }
-    .cmp-refinement { display: grid; gap: 6px; margin-top: 12px; }
-    .cmp-refinement-label { color: #4b5563; font-size: 12px; font-weight: 600; }
-    .cmp-refinement-input { min-height: 64px; padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 7px; color: #111827; font: inherit; font-size: 13px; resize: vertical; }
-    .cmp-refinement-input:focus { outline: 2px solid #7c3aed; outline-offset: 1px; border-color: #7c3aed; }
-    .cmp-refinement-input[aria-invalid="true"] { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.12); }
     .cmp-muted { font-size: 13px; color: #6b7280; }
 
     .cmp-foot { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-    .cmp-error { align-self: stretch; font-size: 13px; color: #dc2626; }
+    .cmp-error {
+      position: relative; flex: 1 1 100%; min-width: 0; max-height: 100px;
+      padding: 10px 40px 10px 12px; border: 1px solid #fecaca; border-radius: 8px;
+      background: #fef2f2; color: #b91c1c; font-size: 13px;
+    }
     .cmp-error[hidden] { display: none; }
+    .cmp-error-message { max-height: 76px; overflow: auto; overflow-wrap: anywhere; line-height: 1.45; }
+    .cmp-error-dismiss {
+      position: absolute; top: 6px; right: 6px; display: grid; width: 26px; height: 26px;
+      place-items: center; padding: 0; border: 0; border-radius: 6px;
+      background: transparent; color: #991b1b; cursor: pointer;
+    }
+    .cmp-error-dismiss:hover { background: #fee2e2; }
+    .cmp-error-dismiss:focus-visible { outline: 2px solid #b91c1c; outline-offset: 1px; }
+    .cmp-error-dismiss svg { width: 15px; height: 15px; }
     .cmp-create { padding: 5px 12px; font: inherit; font-size: 14px; font-weight: 400; color: #ffffff; background: #111111; border: 1px solid #111111; border-radius: 8px; cursor: pointer; transition: background 0.15s ease; }
     .cmp-create:hover:not(:disabled) { background: #374151; }
     .cmp-create:disabled { opacity: 0.5; cursor: wait; }
@@ -840,7 +848,8 @@
     .sheet-picker-connect-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 9px; background: #f9fafb; }
     .sheet-picker-connect-actions, .sheet-picker-browse-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .sheet-picker-browse-actions > button { flex: 1 1 160px; }
-    .col-empty-third a { pointer-events: auto; color: #166534; text-decoration: underline; }
+    .col-empty-third a { pointer-events: auto; color: #2563eb; text-decoration: underline; }
+    .col-empty-third a:hover { color: #1d4ed8; }
     .sheet-picker-open-file { color: #166534; font-size: 12px; font-weight: 600; text-decoration: underline; }
     .sheet-picker-confirm:disabled { opacity: .5; cursor: not-allowed; }
     @media (max-width: 600px) {
@@ -860,7 +869,7 @@
       position: relative; z-index: 1; padding: 14px 26px; border-top: 1px solid #e5e7eb;
       background: #ffffff; box-shadow: 0 -4px 12px rgba(17,24,39,.04); flex-shrink: 0;
     }
-    .sched-editor-foot .cmp-error { margin-right: auto; align-self: center; }
+    .sched-editor-foot .cmp-error { align-self: stretch; }
 
     @media (max-width: 1340px) {
       .sched-editor-card { max-height: calc(100vh - 100px); }
@@ -1670,14 +1679,9 @@
                               <input id="cmp-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
                             </div>
                           </div>
-                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="Describe the email to generate, or write HTML directly."></textarea>
+                          <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="Describe your email or edit its HTML. To refine a generated template, replace this text with your instructions and click Auto generate."></textarea>
                           <div id="cmp-assets" class="cmp-assets" hidden></div>
                         </div>
-                        <label class="cmp-refinement" for="cmp-refinement">
-                          <span class="cmp-refinement-label">Refine the generated email</span>
-                          <textarea id="cmp-refinement" class="cmp-refinement-input" rows="2" placeholder="After generating a template, describe what you want to improve and generate again."></textarea>
-                        </label>
-
                         <div id="cmp-preview-panel" hidden style="border:1px solid #d9d9d9; border-radius:10px; padding:16px; background:#fafafa; min-height:120px; margin-top:14px;">
                           <p style="font-size:11px; font-weight:600; text-transform:uppercase; color:#888; letter-spacing:0.06em; margin-bottom:10px;">Preview</p>
                           <iframe id="cmp-preview-frame" sandbox="allow-same-origin" title="Email preview" style="width:100%; min-height:300px; border:none; background:white;"></iframe>
@@ -1688,9 +1692,14 @@
                 </div>
 
                 <div class="sched-editor-foot">
+                  <div id="cmp-error" class="cmp-error" role="alert" hidden>
+                    <div id="cmp-error-message" class="cmp-error-message"></div>
+                    <button type="button" class="cmp-error-dismiss" id="cmp-error-dismiss" aria-label="Dismiss error" title="Dismiss error">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg>
+                    </button>
+                  </div>
                   <div style="display: flex; align-items: center; gap: 12px;">
                     <button type="button" id="cmp-save-draft" class="cmp-cancel">Save draft</button>
-                    <p id="cmp-error" class="cmp-error" role="alert" hidden></p>
                   </div>
                   <div style="display: flex; align-items: center; gap: 12px;">
                     <button type="button" id="cmp-preview" class="cmp-cancel" aria-expanded="false">Preview</button>
@@ -1957,8 +1966,9 @@ import {
   const dateInput = document.getElementById("cmp-date");
   const timeInput = document.getElementById("cmp-time");
   const bodyInput = document.getElementById("cmp-body");
-  const refinementInput = document.getElementById("cmp-refinement");
   const errorBox = document.getElementById("cmp-error");
+  const errorMessage = document.getElementById("cmp-error-message");
+  const errorDismiss = document.getElementById("cmp-error-dismiss");
   const createButton = document.getElementById("cmp-create");
   const jobRows = document.getElementById("job-rows");
 
@@ -2019,7 +2029,7 @@ import {
 
   function showError(message, invalidFields = []) {
     clearInvalidFields();
-    errorBox.textContent = message;
+    errorMessage.textContent = message;
     errorBox.hidden = false;
     for (const field of invalidFields.filter(Boolean)) {
       if (field.matches("input, select, textarea, button")) field.setAttribute("aria-invalid", "true");
@@ -2036,8 +2046,14 @@ import {
   function clearError() {
     clearInvalidFields();
     errorBox.hidden = true;
-    errorBox.textContent = "";
+    errorMessage.textContent = "";
   }
+
+  function dismissError() {
+    errorBox.hidden = true;
+    errorMessage.textContent = "";
+  }
+  errorDismiss?.addEventListener("click", dismissError);
 
   function clearEditedFieldError(field) {
     if (!field?.matches?.('[aria-invalid="true"], [data-validation-invalid="true"]')) return;
@@ -2045,7 +2061,7 @@ import {
     field.removeAttribute("data-validation-invalid");
     if (!composer.querySelector('[aria-invalid="true"], [data-validation-invalid="true"]')) {
       errorBox.hidden = true;
-      errorBox.textContent = "";
+      errorMessage.textContent = "";
     }
   }
 
@@ -2202,6 +2218,7 @@ import {
 
   function resetForm() {
     form.reset();
+    window.bzComposer.clearGenerationTemplate?.();
     scheduleNameFallback = "";
     dateInput.min = ymd(new Date());
     dateInput.value = ymd(new Date(Date.now() + 86400000));
@@ -2219,7 +2236,7 @@ import {
     subjectInput.value = config.subject || "";
     senderNameInput.value = config.sender_name || "";
     bodyInput.value = config.body || "";
-    refinementInput.value = "";
+    window.bzComposer.setGenerationTemplate?.(bodyInput.value);
     window.bzComposer.setSheetPlan?.(config.spreadsheet || null);
     dateInput.value = datePart || "";
     timeInput.value = timePart ? timePart.slice(0, 5) : "09:00";
@@ -2323,7 +2340,7 @@ import {
     subjectInput.value = draft.subject || "";
     senderNameInput.value = draft.sender_name || "";
     bodyInput.value = draft.body || "";
-    refinementInput.value = "";
+    window.bzComposer.setGenerationTemplate?.(bodyInput.value);
     window.bzComposer.setSheetPlan?.(draft.spreadsheet || null);
     dateInput.value = draft.date || dateInput.value;
     timeInput.value = draft.time || "09:00";
@@ -2389,6 +2406,7 @@ import {
       const prepared = await uploadAndRewriteEmailImages(draft.body, emailEditor.getUploadFiles());
       draft.body = prepared.html;
       bodyInput.value = prepared.html;
+      window.bzComposer.setGenerationTemplate?.(prepared.html);
       emailEditor.applyUploadedMappings(prepared.uploads);
       return window.bzComposer.saveDraft(draft);
     } finally {
@@ -2615,6 +2633,7 @@ import {
       const prepared = await uploadAndRewriteEmailImages(draft.body, emailEditor.getUploadFiles());
       draft.body = prepared.html;
       bodyInput.value = prepared.html;
+      window.bzComposer.setGenerationTemplate?.(prepared.html);
       emailEditor.applyUploadedMappings(prepared.uploads);
       if (mode === "edit") {
         await window.bzComposer.onUpdate(editingId, draft);

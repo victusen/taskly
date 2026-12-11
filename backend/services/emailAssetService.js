@@ -135,17 +135,21 @@ function getR2Config() {
   };
 }
 
+export function createR2Client(config) {
+  return new S3Client({
+    region: "auto",
+    endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+    // R2 rejects optional CRC32 full-object checksums on presigned PUT requests.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+  });
+}
+
 function getR2Client(config) {
-  if (!r2Client) {
-    r2Client = new S3Client({
-      region: "auto",
-      endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
-      credentials: {
-        accessKeyId: config.accessKeyId,
-        secretAccessKey: config.secretAccessKey,
-      },
-    });
-  }
+  if (!r2Client) r2Client = createR2Client(config);
   return r2Client;
 }
 

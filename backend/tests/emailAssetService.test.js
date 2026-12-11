@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  createR2Client,
   createPresignedEmailAssetUploads,
   EMAIL_IMAGE_UPLOAD_EXPIRY_SECONDS,
 } from "../services/emailAssetService.js";
@@ -111,6 +112,31 @@ test("creates separate collision-resistant object keys for each selected image",
   assert.equal(uploads.length, 2);
   assert.notEqual(uploads[0].key, uploads[1].key);
   assert.ok(uploads.every((upload) => upload.key.startsWith(`emails/${userId}/`)));
+});
+
+test("presigned R2 uploads omit SDK-injected optional CRC32 checksums", async () => {
+  const uploads = await createPresignedEmailAssetUploads({
+    userId,
+    html: '<img src="images/slot/hero.png">',
+    files: [file("images/slot/hero.png")],
+  }, {
+    config: {
+      ...config,
+      accountId: "266e34bac079079068639cb41aeed4b3",
+      accessKeyId: "test-access-key",
+      secretAccessKey: "test-secret-key",
+    },
+    client: createR2Client({
+      accountId: "266e34bac079079068639cb41aeed4b3",
+      accessKeyId: "test-access-key",
+      secretAccessKey: "test-secret-key",
+    }),
+  });
+
+  const signedUrl = new URL(uploads[0].uploadUrl);
+  assert.equal(signedUrl.searchParams.has("x-amz-checksum-crc32"), false);
+  assert.equal(signedUrl.searchParams.has("x-amz-sdk-checksum-algorithm"), false);
+  assert.match(signedUrl.searchParams.get("X-Amz-SignedHeaders"), /content-length/);
 });
 
 test("accepts images up to 5 MB and rejects larger files", async () => {

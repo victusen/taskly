@@ -18,6 +18,7 @@ import { getPlannerStatus } from "./workers/planDay.js";
 import { getBillingExpiryStatus } from "./workers/expireBillingPlans.js";
 import { getTodayScheduleRunCounts } from "./services/scheduleRunService.js";
 import { startSelfPing, stopSelfPing } from "./workers/selfPing.js";
+import { apiActionLogger } from "./middleware/apiActionLogger.js";
 const app = express();
 const PORT = ENV.PORT;
 const SERVER_STARTED_AT = new Date();
@@ -76,6 +77,7 @@ app.use(
 // app.use(express.json());
 app.set("trust proxy", 2);
 app.use(helmet());
+app.use(apiActionLogger);
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 120 }));
 app.use(express.json({ limit: "512kb" }));
 

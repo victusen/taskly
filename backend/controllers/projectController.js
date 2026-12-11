@@ -2,6 +2,7 @@ import { supabase } from "../config/supabase.js";
 import { getEffectivePlan } from "../services/planService.js";
 import { computeNextRun } from "../services/scheduleRule.js";
 import { getScheduleReadiness } from "../services/scheduleRunService.js";
+import { sendNewProjectNotification } from "../services/projectNotificationEmailService.js";
 import { disarmSchedule } from "../workers/scheduleQueue.js";
 import { syncSchedule } from "../workers/planDay.js";
 
@@ -97,6 +98,9 @@ export const projectController = {
         }
         throw error;
       }
+      void sendNewProjectNotification({ project: data, user: req.user }).catch((notificationError) => {
+        console.error("[NEW PROJECT NOTIFICATION]", notificationError);
+      });
       return res.status(201).json({ success: true, data });
     } catch (error) {
       console.error("[CREATE PROJECT]", error);

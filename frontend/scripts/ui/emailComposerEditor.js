@@ -9,10 +9,38 @@ const SNIPPETS = {
   row: '<div style="display:flex;flex-direction:row;align-items:center;gap:12px;">\n  |\n</div>',
 };
 
+const ALTERNATIVE_TEMPLATE_PROMPT = "Create a fresh, distinct variation of the existing email template. Preserve its purpose, audience, required spreadsheet variables, selected image assets, and approved links, but change the wording and presentation enough to make it a genuine alternative.";
+
 export function getNextTemplateVariableName(template) {
   let index = 1;
   while (String(template || "").includes(`{name${index}}`)) index += 1;
   return `{{name${index}}}`;
+}
+
+export function getTemplateGenerationRequest({
+  editorContent,
+  previousTemplate = "",
+  editorContainsTemplate = false,
+}) {
+  const content = String(editorContent || "").trim();
+  const priorTemplate = String(previousTemplate || "").trim();
+  const appendedPrompt = editorContainsTemplate && priorTemplate && content.startsWith(priorTemplate)
+    ? content.slice(priorTemplate.length).trim()
+    : "";
+  const currentTemplate = editorContainsTemplate
+    ? appendedPrompt ? priorTemplate : content
+    : priorTemplate;
+
+  if (!currentTemplate) {
+    return { description: content, currentTemplate: "" };
+  }
+
+  return {
+    description: appendedPrompt || (editorContainsTemplate || !content
+      ? ALTERNATIVE_TEMPLATE_PROMPT
+      : content),
+    currentTemplate,
+  };
 }
 
 export function initEmailComposerEditor({

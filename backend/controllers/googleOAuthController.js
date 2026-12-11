@@ -112,6 +112,9 @@ export function startGoogleSheetsOAuth(req, res) {
 export async function googleOAuthCallback(req, res) {
   let databaseProjectId = null;
   const projectIdFromState = { value: null };
+  req.auditContext = {
+    action: "google_oauth.callback",
+  };
   const resultUrl = (result) =>
     projectIdFromState.value
       ? projectBack(result, projectIdFromState.value)
@@ -128,6 +131,11 @@ export async function googleOAuthCallback(req, res) {
     }
     projectIdFromState.value = stateMatch[2];
     databaseProjectId = stateMatch[3] ? stateMatch[2] : null;
+    req.auditContext = {
+      ...req.auditContext,
+      action: databaseProjectId ? "google_sheets.connect" : "email_connection.google.connect",
+      projectId: projectIdFromState.value,
+    };
 
     // Finds the state and marks it used in one statement, so it works only once.
     const now = new Date().toISOString();
@@ -143,8 +151,17 @@ export async function googleOAuthCallback(req, res) {
       .maybeSingle();
 
     if (error || !oauthState) {
+      req.auditContext = {
+        ...req.auditContext,
+        outcome: "failure",
+        resultCode: "invalid_or_expired_oauth_state",
+      };
       return res.status(400).send("Invalid, used or expired OAuth request.");
     }
+    req.auditContext = {
+      ...req.auditContext,
+      userId: oauthState.user_id,
+    };
 
     if (databaseProjectId) {
       await assertProjectAccess(oauthState.user_id, projectIdFromState.value, {
@@ -155,10 +172,20 @@ export async function googleOAuthCallback(req, res) {
     }
 
     if (oauthError) {
+      req.auditContext = {
+        ...req.auditContext,
+        outcome: "failure",
+        resultCode: "google_oauth_denied",
+      };
       return res.redirect(resultUrl(databaseProjectId ? "database_cancelled" : "cancelled"));
     }
 
     if (typeof code !== "string" || !code) {
+      req.auditContext = {
+        ...req.auditContext,
+        outcome: "failure",
+        resultCode: "google_oauth_code_missing",
+      };
       return res.redirect(resultUrl(databaseProjectId ? "database_failed" : "failed"));
     }
 
@@ -168,9 +195,19 @@ export async function googleOAuthCallback(req, res) {
       databaseProjectId &&
       !String(tokens.scope || "").split(" ").includes(GOOGLE_DRIVE_FILE_SCOPE)
     ) {
+      req.auditContext = {
+        ...req.auditContext,
+        outcome: "failure",
+        resultCode: "missing_drive_scope",
+      };
       return res.redirect(resultUrl("missing_drive_scope"));
     }
     if (!databaseProjectId && !String(tokens.scope || "").split(" ").includes("https://www.googleapis.com/auth/gmail.send")) {
+      req.auditContext = {
+        ...req.auditContext,
+        outcome: "failure",
+        resultCode: "missing_gmail_scope",
+      };
       return res.redirect(resultUrl("missing_scope"));
     }
 
@@ -198,11 +235,23 @@ export async function googleOAuthCallback(req, res) {
       userId: oauthState.user_id,
       connectionId: connection.id,
     });
+    req.auditContext = {
+      ...req.auditContext,
+      outcome: "success",
+      resultCode: "connected",
+      connectionId: connection.id,
+      connectedAccountEmail: account.email,
+    };
 
     return res.redirect(databaseProjectId
       ? projectBack("database_connected", projectIdFromState.value, connection.id)
       : resultUrl("connected"));
   } catch (error) {
+    req.auditContext = {
+      ...req.auditContext,
+      outcome: "failure",
+      resultCode: error?.code || "google_oauth_callback_failed",
+    };
     console.error("[GOOGLE OAUTH CALLBACK]", error);
     return res.redirect(resultUrl(databaseProjectId ? "database_failed" : "failed"));
   }

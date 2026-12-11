@@ -166,8 +166,15 @@ export async function uploadAndRewriteEmailImages(html, files = []) {
         credentials: "omit",
         redirect: "error",
       });
-    } catch {
-      throw new Error(`${file.name}: upload could not reach Cloudflare. Check the bucket CORS settings and try again.`);
+    } catch (error) {
+      console.error("[EMAIL_IMAGE_UPLOAD] Cloudflare PUT failed", {
+        fileName: file.name,
+        pageOrigin: globalThis.location?.origin || null,
+        uploadHost: new URL(uploadUrl).host,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+      throw new Error(`${file.name}: Cloudflare's upload response was blocked. Check the bucket CORS policy and the PUT status in DevTools.`);
     }
     if (!response.ok) {
       throw new Error(`${file.name}: Cloudflare rejected the upload (HTTP ${response.status}).`);
