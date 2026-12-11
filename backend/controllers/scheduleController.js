@@ -32,7 +32,9 @@ export const scheduleController = {
   sendNow: handle("[SEND SCHEDULE NOW]", (req) => scheduleService.sendNow(req.user.id, req.body)),
   generateEmail: async (req, res) => {
     try {
-      const data = await generateEmailTemplate(req.body?.description, req.body?.templateContext);
+      const data = await generateEmailTemplate(req.body?.description, req.body?.templateContext, {
+        currentTemplate: req.body?.currentTemplate ?? "",
+      });
       return res.status(200).json({ success: true, data });
     } catch (error) {
       if (error?.status && error.status < 500 && error.code) {

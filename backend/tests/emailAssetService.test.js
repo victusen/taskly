@@ -112,3 +112,26 @@ test("creates separate collision-resistant object keys for each selected image",
   assert.notEqual(uploads[0].key, uploads[1].key);
   assert.ok(uploads.every((upload) => upload.key.startsWith(`emails/${userId}/`)));
 });
+
+test("accepts images up to 5 MB and rejects larger files", async () => {
+  const fiveMegabytes = 5 * 1024 * 1024;
+  const uploads = await createPresignedEmailAssetUploads({
+    userId,
+    html: '<img src="images/slot/hero.png">',
+    files: [file("images/slot/hero.png", { size: fiveMegabytes })],
+  }, {
+    config,
+    client: {},
+    signUrl: async () => "https://account-id.r2.cloudflarestorage.com/upload?signature=test",
+  });
+  assert.equal(uploads.length, 1);
+
+  await assert.rejects(
+    createPresignedEmailAssetUploads({
+      userId,
+      html: '<img src="images/slot/hero.png">',
+      files: [file("images/slot/hero.png", { size: fiveMegabytes + 1 })],
+    }, { config, client: {}, signUrl: async () => "unused" }),
+    /5 MB or smaller/,
+  );
+});

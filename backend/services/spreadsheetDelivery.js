@@ -23,9 +23,11 @@ export async function buildSpreadsheetMessages(connection, config) {
     }
 
     try {
-      const subject = renderSheetTemplate(config.subject, row.values);
+      const legacySingleBraces = plan.version === 1;
+      const subject = renderSheetTemplate(config.subject, row.values, { legacySingleBraces });
       const rawBody = renderSheetTemplate(config.body, row.values, {
         html: config.body_type === "html",
+        legacySingleBraces,
       });
       const body = config.body_type === "html"
         ? cleanEmailHtml(rawBody)

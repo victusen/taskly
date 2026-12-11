@@ -1,6 +1,6 @@
 import { saveDraft } from "../scripts/data/drafts.js";
 import { uploadAndRewriteEmailImages } from "../scripts/api/emailAssets.js";
-import { EMAIL_HTML_DOCUMENT_ERROR, isFullEmailHtmlDocument } from "../scripts/utils/emailHtmlDocument.js";
+import { EMAIL_HTML_DOCUMENT_ERROR, validateEmailHtml } from "../scripts/utils/emailHtmlDocument.js";
 import { initEmailComposerEditor } from "../scripts/ui/emailComposerEditor.js";
 import { showToast } from "../scripts/ui/toast.js";
 
@@ -38,8 +38,9 @@ const emailEditor = initEmailComposerEditor({
 
 async function saveCurrentTemplate(messageText) {
   if (isSavingTemplate) return;
-  if (!isFullEmailHtmlDocument(bodyEditor?.value)) {
-    showToast("error", EMAIL_HTML_DOCUMENT_ERROR);
+  const validation = validateEmailHtml(bodyEditor?.value);
+  if (!validation.valid) {
+    showToast("error", validation.message || EMAIL_HTML_DOCUMENT_ERROR);
     bodyEditor?.focus();
     return;
   }

@@ -1,7 +1,7 @@
 const SNIPPETS = {
   h1: "<h1>|</h1>",
   p: "<p>|</p>",
-  operation: "{num1/num2}|",
+  operation: "{{{num1/num2}}}|",
   a: '<a href="https://|" target="_blank" rel="noopener noreferrer">Link text</a>',
   button: '<a href="https://|" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 22px;background-color:#111111;color:#ffffff;text-decoration:none;">Button text</a>',
   img: '<img src="|" alt="" width="240" style="display:block;max-width:100%;height:auto;">',
@@ -12,7 +12,7 @@ const SNIPPETS = {
 export function getNextTemplateVariableName(template) {
   let index = 1;
   while (String(template || "").includes(`{name${index}}`)) index += 1;
-  return `{name${index}}`;
+  return `{{name${index}}}`;
 }
 
 export function initEmailComposerEditor({
@@ -100,10 +100,8 @@ export function initEmailComposerEditor({
     }
 
     for (const asset of assets) {
-      const item = document.createElement("button");
-      item.type = "button";
+      const item = document.createElement("div");
       item.className = "cmp-asset";
-      item.title = asset.name;
 
       const image = document.createElement("img");
       image.src = asset.previewUrl || asset.url;
@@ -112,28 +110,52 @@ export function initEmailComposerEditor({
       const label = document.createElement("span");
       label.textContent = asset.name;
 
-      item.append(image, label);
-      item.addEventListener("click", () => {
+      const insert = document.createElement("button");
+      insert.type = "button";
+      insert.className = "cmp-asset-insert";
+      insert.title = `Insert ${asset.name} into the email`;
+      insert.append(image, label);
+      insert.addEventListener("click", () => {
         insertTemplate(`<img src="${asset.url}" alt="" width="240" style="display:block;max-width:100%;height:auto;">`);
       });
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "cmp-asset-remove";
+      remove.setAttribute("aria-label", `Remove ${asset.name}`);
+      remove.title = `Remove ${asset.name}`;
+      remove.textContent = "\u00D7";
+      remove.addEventListener("click", () => {
+        const document = new DOMParser().parseFromString(bodyInput.value, "text/html");
+        const sourcesToRemove = new Set([asset.relativePath, asset.url]);
+        const matchingImages = [...document.querySelectorAll("img[src]")]
+          .filter((element) => sourcesToRemove.has(element.getAttribute("src")));
+        if (matchingImages.length) {
+          matchingImages.forEach((element) => element.remove());
+          const doctype = document.doctype ? `<!DOCTYPE ${document.doctype.name}>` : "";
+          bodyInput.value = `${doctype}${document.documentElement.outerHTML}`;
+          onChange();
+        }
+        if (asset.previewUrl) URL.revokeObjectURL(asset.previewUrl);
+        assets.splice(assets.indexOf(asset), 1);
+        renderAssets();
+      });
+
+      item.append(insert, remove);
       assetsBox.append(item);
     }
   }
 
-  uploadButton.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", () => {
-    const files = [...(fileInput.files || [])];
-    fileInput.value = "";
+  function addFiles(files) {
     if (!files.length) return;
-
     const errors = [];
     for (const file of files) {
       if (!allowedImageTypes.has(file.type)) {
         errors.push(`${file.name}: choose a PNG, JPEG, GIF, or WebP image.`);
         continue;
       }
-      if (file.size > 2 * 1024 * 1024) {
-        errors.push(`${file.name}: images must be 2 MB or smaller.`);
+      if (file.size > 5 * 1024 * 1024) {
+        errors.push(`${file.name}: images must be 5 MB or smaller.`);
         continue;
       }
 
@@ -156,6 +178,35 @@ export function initEmailComposerEditor({
       assetsToggle.setAttribute("aria-expanded", "true");
     }
     if (errors.length) onError(errors.join("\n"));
+  }
+
+  uploadButton.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    addFiles([...(fileInput.files || [])]);
+    fileInput.value = "";
+  });
+
+  bodyInput.addEventListener("dragenter", (event) => {
+    if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+    event.preventDefault();
+    bodyInput.classList.add("cmp-code-drop-active");
+  });
+  bodyInput.addEventListener("dragover", (event) => {
+    if (!Array.from(event.dataTransfer?.types || []).includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    bodyInput.classList.add("cmp-code-drop-active");
+  });
+  bodyInput.addEventListener("dragleave", (event) => {
+    if (!event.relatedTarget || !bodyInput.contains(event.relatedTarget)) {
+      bodyInput.classList.remove("cmp-code-drop-active");
+    }
+  });
+  bodyInput.addEventListener("drop", (event) => {
+    if (!event.dataTransfer?.files?.length) return;
+    event.preventDefault();
+    addFiles([...event.dataTransfer.files]);
+    bodyInput.classList.remove("cmp-code-drop-active");
   });
 
   assetsToggle.addEventListener("click", () => {
@@ -184,10 +235,20 @@ export function initEmailComposerEditor({
   }
 
   return {
-    getUploadFiles: () => assets.map(({ relativePath, file }) => ({
+    getUploadFiles: () => assets.map(({ relativePath, name, file }) => ({
       relativePath,
+      name,
       file,
     })),
+    clearAssets() {
+      for (const asset of assets) {
+        if (asset.previewUrl) URL.revokeObjectURL(asset.previewUrl);
+      }
+      assets.length = 0;
+      renderAssets();
+      assetsBox.hidden = true;
+      assetsToggle.setAttribute("aria-expanded", "false");
+    },
     applyUploadedMappings(mappings) {
       const urls = new Map(mappings.map(({ relativePath, fileUrl }) => [relativePath, fileUrl]));
       let updated = false;

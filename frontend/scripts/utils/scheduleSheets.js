@@ -1,31 +1,72 @@
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const OPERATION = /^[A-Za-z0-9_+\-*/().\s]+$/;
 const MAX_SHEET_ROW = 1_000_000;
+const PLACEHOLDER = /\{\{\{([^{}]*)\}\}\}|\{\{([^{}]*)\}\}/g;
 
 function operationVariables(expression) {
   if (!OPERATION.test(expression) || !/[+\-*/]/.test(expression)) return [];
   return [...new Set(expression.match(/[A-Za-z_][A-Za-z0-9_]*/g) || [])];
 }
 
-export function inspectTemplateVariables(...parts) {
-  const tokens = new Set();
-  for (const part of parts) {
-    for (const match of String(part || "").matchAll(/\{([^{}]+)\}/g)) {
-      tokens.add(match[1].trim());
-    }
+function addOperation(expression, variables, operations) {
+  const operands = operationVariables(expression);
+  if (!OPERATION.test(expression) || !/[+\-*/]/.test(expression)) {
+    throw new Error("Use triple braces for arithmetic, such as {{{amount * 2}}}.");
   }
+  try {
+    evaluateSheetOperation(expression, Object.fromEntries(operands.map((name) => [name, 1])));
+  } catch {
+    throw new Error("Use valid arithmetic with numbers, selected variables, +, -, *, /, or parentheses.");
+  }
+  operands.forEach((operand) => variables.add(operand));
+  operations.push({ expression, variables: operands });
+}
 
+function inspectTokens(parts, { legacySingleBraces = false } = {}) {
+  const tokens = new Set();
   const variables = new Set();
   const operations = [];
-  for (const token of tokens) {
-    if (VARIABLE_NAME.test(token)) {
-      variables.add(token);
-      continue;
+
+  for (const part of parts) {
+    const source = String(part || "");
+    let remaining = source.replace(PLACEHOLDER, (placeholder, rawExpression, rawVariable) => {
+      if (rawExpression !== undefined) {
+        const expression = rawExpression.trim();
+        tokens.add(`{{{${expression}}}}`);
+        addOperation(expression, variables, operations);
+      } else {
+        const variable = rawVariable.trim();
+        if (!VARIABLE_NAME.test(variable)) {
+          throw new Error("Use {{variable_name}} for spreadsheet values.");
+        }
+        tokens.add(`{{${variable}}}`);
+        variables.add(variable);
+      }
+      return " ".repeat(placeholder.length);
+    });
+
+    if (legacySingleBraces) {
+      const mutable = remaining.split("");
+      const legacyPlaceholders = [...remaining.matchAll(/\{([^{}]+)\}/g)];
+      for (const match of legacyPlaceholders) {
+        const start = match.index;
+        const end = start + match[0].length;
+        if (remaining[start - 1] === "{" || remaining[end] === "}") continue;
+        const token = match[1].trim();
+        if (VARIABLE_NAME.test(token)) {
+          tokens.add(`{${token}}`);
+          variables.add(token);
+        } else if (operationVariables(token).length) {
+          tokens.add(`{${token}}`);
+          addOperation(token, variables, operations);
+        }
+        for (let index = start; index < end; index += 1) mutable[index] = " ";
+      }
+      remaining = mutable.join("");
     }
-    const operands = operationVariables(token);
-    if (operands.length) {
-      operands.forEach((operand) => variables.add(operand));
-      operations.push({ expression: token, variables: operands });
+
+    if (remaining.includes("{{") || remaining.includes("}}")) {
+      throw new Error("Use {{variable_name}} or {{{safe arithmetic}}} with matching braces.");
     }
   }
 
@@ -34,6 +75,14 @@ export function inspectTemplateVariables(...parts) {
     variables: [...variables],
     operations,
   };
+}
+
+export function inspectTemplateVariables(...parts) {
+  return inspectTokens(parts);
+}
+
+export function inspectLegacyTemplateVariables(...parts) {
+  return inspectTokens(parts, { legacySingleBraces: true });
 }
 
 export function parseSheetRowSelection(value) {
@@ -83,7 +132,7 @@ export function validateSheetPlan(plan, requiredVariables = []) {
   const mappings = plan?.variableColumns || {};
   const missing = requiredVariables.filter((variable) => !mappings[variable]);
   if (missing.length) {
-    errors.push(`Choose a spreadsheet column for ${missing.map((item) => `{${item}}`).join(", ")}.`);
+    errors.push(`Choose a spreadsheet column for ${missing.map((item) => `{{${item}}}`).join(", ")}.`);
   }
 
   const manualRows = Array.isArray(plan?.manualRows) ? plan.manualRows : [];
@@ -93,7 +142,7 @@ export function validateSheetPlan(plan, requiredVariables = []) {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.push(`Additional row ${index + 1} needs a valid recipient email.`);
     for (const variable of requiredVariables) {
       if (!String(row.values?.[variable] ?? "").trim()) {
-        errors.push(`Additional row ${index + 1} needs a value for {${variable}}.`);
+        errors.push(`Additional row ${index + 1} needs a value for {{${variable}}}.`);
       }
     }
   });

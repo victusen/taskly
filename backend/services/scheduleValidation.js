@@ -8,7 +8,10 @@ import {
   computeNextRun,
   parseRule,
 } from "./scheduleRule.js";
-import { inspectTemplateVariables } from "./sheetTemplate.js";
+import {
+  inspectLegacyTemplateVariables,
+  inspectTemplateVariables,
+} from "./sheetTemplate.js";
 
 export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -125,18 +128,30 @@ function validateSpreadsheetPlan(value, subject, body, scheduleType, errors, all
       valid = false;
     }
 
-    const templateVariables = inspectTemplateVariables(subject, body);
-    const missing = templateVariables.filter((name) => !Object.hasOwn(variableColumns, name));
-    if (missing.length) {
-      errors.spreadsheet = `Choose a spreadsheet column for ${missing.map((name) => `{${name}}`).join(", ")}.`;
+    let templateVariables = [];
+    let placeholdersValid = true;
+    try {
+      templateVariables = Number(value.version) === 1
+        ? inspectLegacyTemplateVariables(subject, body)
+        : inspectTemplateVariables(subject, body);
+    } catch {
+      placeholdersValid = false;
+      errors.spreadsheet = "Use {{variable_name}} for spreadsheet values and {{{amount * 2}}} for safe arithmetic.";
       valid = false;
     }
-    const unused = entries
-      .map(([name]) => name)
-      .filter((name) => !templateVariables.includes(name));
-    if (unused.length) {
-      errors.spreadsheet = `Use each selected variable in the subject or email body: ${unused.map((name) => `{${name}}`).join(", ")}.`;
-      valid = false;
+    if (placeholdersValid) {
+      const missing = templateVariables.filter((name) => !Object.hasOwn(variableColumns, name));
+      if (missing.length) {
+        errors.spreadsheet = `Choose a spreadsheet column for ${missing.map((name) => `{{${name}}}`).join(", ")}.`;
+        valid = false;
+      }
+      const unused = entries
+        .map(([name]) => name)
+        .filter((name) => !templateVariables.includes(name));
+      if (unused.length) {
+        errors.spreadsheet = `Use each selected variable in the subject or email body: ${unused.map((name) => `{{${name}}}`).join(", ")}.`;
+        valid = false;
+      }
     }
   }
 
@@ -147,7 +162,7 @@ function validateSpreadsheetPlan(value, subject, body, scheduleType, errors, all
 
   if (!valid) return null;
   return {
-    version: 1,
+    version: Number(value.version) === 1 ? 1 : 2,
     provider: "google_sheets",
     connection_id: connectionId,
     file: {

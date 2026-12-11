@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { LIMITS, validateScheduleInput } from "../services/scheduleValidation.js";
-import { renderSheetTemplate } from "../services/sheetTemplate.js";
+import {
+  inspectLegacyTemplateVariables,
+  inspectTemplateVariables,
+  renderSheetTemplate,
+} from "../services/sheetTemplate.js";
 
 const now = new Date("2025-01-01T00:00:00.000Z");
 const validPayload = () => ({
@@ -13,8 +17,8 @@ const validPayload = () => ({
   scheduled_for: "2025-01-02T09:00:00",
   config: {
     recipients: [],
-    subject: "Hello {first_name}",
-    body: "<p>Your balance is {balance + 5}</p>",
+    subject: "Hello {{first_name}}",
+    body: "<p>Your balance is {{{balance + 5}}}</p>",
     body_type: "html",
     spreadsheet: {
       connection_id: "33333333-3333-4333-8333-333333333333",
@@ -62,6 +66,32 @@ test("spreadsheet schedules require mappings for every template variable", () =>
   assert.throws(
     () => validateScheduleInput(payload, now),
     (error) => Boolean(error.fieldErrors.spreadsheet),
+  );
+});
+
+test("new schedules do not interpret single-brace text as variables", () => {
+  const payload = validPayload();
+  payload.config.subject = "Hello {first_name}";
+  payload.config.body = "<p>Your balance is {balance + 5}</p>";
+  assert.throws(
+    () => validateScheduleInput(payload, now),
+    (error) => /Use each selected variable/.test(error.fieldErrors.spreadsheet),
+  );
+});
+
+test("version 1 schedules retain legacy placeholder rendering", () => {
+  const payload = validPayload();
+  payload.config.spreadsheet.version = 1;
+  payload.config.subject = "Hello {first_name}";
+  payload.config.body = "<p>Your balance is {balance + 5}</p>";
+  const result = validateScheduleInput(payload, now);
+  assert.equal(result.config.spreadsheet.version, 1);
+  assert.equal(
+    renderSheetTemplate("{first_name}: {balance + 5}", {
+      first_name: "Ada",
+      balance: "7",
+    }, { legacySingleBraces: true }),
+    "Ada: 12",
   );
 });
 
@@ -113,14 +143,37 @@ test("spreadsheet schedules reject mixed direct recipients, oversized ranges, an
 
 test("spreadsheet substitutions escape HTML values and evaluate arithmetic safely", () => {
   assert.equal(
-    renderSheetTemplate("<p>{first_name}: {balance + 5}</p>", {
+    renderSheetTemplate("<p>{{first_name}}: {{{balance + 5}}}</p>", {
       first_name: "<script>",
       balance: "7",
     }, { html: true }),
     "<p>&lt;script&gt;: 12</p>",
   );
   assert.throws(
-    () => renderSheetTemplate("{balance / 0}", { balance: "7" }),
+    () => renderSheetTemplate("{{{balance / 0}}}", { balance: "7" }),
     /divide by zero/,
+  );
+  assert.equal(
+    renderSheetTemplate("{first_name} {{first_name}} {{{(balance + 5) * 2}}}", {
+      first_name: "Ada",
+      balance: "7",
+    }),
+    "{first_name} Ada 24",
+  );
+});
+
+test("template inspection only recognizes double and triple brace syntax", () => {
+  assert.deepEqual(
+    inspectTemplateVariables("{literal} {{first_name}} {{{balance * 2}}}"),
+    ["first_name", "balance"],
+  );
+  assert.deepEqual(inspectLegacyTemplateVariables("{first_name}"), ["first_name"]);
+  assert.throws(
+    () => inspectTemplateVariables("{{{amount + fetch(1)}}}"),
+    /valid arithmetic expression/,
+  );
+  assert.throws(
+    () => inspectTemplateVariables("{{{amount + process.env.value}}}"),
+    /unsupported characters|valid arithmetic expression/,
   );
 });

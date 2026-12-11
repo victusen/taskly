@@ -12,7 +12,10 @@ import {
   listSpreadsheetSheets,
   listSpreadsheetColumns,
 } from "../scripts/api/googleSheets.js";
-import { inspectTemplateVariables } from "../scripts/utils/scheduleSheets.js";
+import {
+  inspectLegacyTemplateVariables,
+  inspectTemplateVariables,
+} from "../scripts/utils/scheduleSheets.js";
 import { openConnectModal, openDatabaseConnectModal } from "../scripts/ui/connectModal.js?v=20261118";
 import { initPaymentModal } from "../scripts/payments/paymentModal.js";
 import { generateEmailTemplate, sendNow } from "../scripts/api/schedules.js";
@@ -116,17 +119,38 @@ if (mailAccountBtn) mailAccountBtn.disabled = true;
 
 const autoGenerateButton = document.getElementById("cmp-auto-generate");
 const autoGenerateButtonContent = autoGenerateButton?.innerHTML || "";
+const emailRefinementInput = document.getElementById("cmp-refinement");
+
+function isTemplateMarkup(value) {
+  const parsed = new DOMParser().parseFromString(String(value || ""), "text/html");
+  return parsed.head.children.length > 0 || parsed.body.children.length > 0;
+}
+
+for (const input of [emailBodyInput, emailRefinementInput]) {
+  input?.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+}
+
 autoGenerateButton?.addEventListener("click", async () => {
-  const description = emailBodyInput?.value || "";
-  const trimmedDescription = description.trim();
-  if (!trimmedDescription) {
-    showToast("warning", "Describe the email you want to send first.");
-    emailBodyInput?.focus();
+  const editorContent = emailBodyInput?.value || "";
+  const refinement = emailRefinementInput?.value.trim() || "";
+  const hasExistingTemplate = isTemplateMarkup(editorContent);
+  const description = hasExistingTemplate
+    ? refinement
+    : [editorContent.trim(), refinement].filter(Boolean).join("\n\n");
+  if (!description) {
+    const target = hasExistingTemplate ? emailRefinementInput : emailBodyInput;
+    target?.setAttribute("aria-invalid", "true");
+    showToast("error", hasExistingTemplate
+      ? "Describe what you want to improve before generating again."
+      : "Describe the email you want to generate first.");
+    target?.focus();
     return;
   }
-  if (trimmedDescription.length > 5_000) {
+  emailBodyInput?.removeAttribute("aria-invalid");
+  emailRefinementInput?.removeAttribute("aria-invalid");
+  if (description.length > 5_000) {
     showToast("warning", "Keep the email description under 5,000 characters.");
-    emailBodyInput?.focus();
+    (hasExistingTemplate ? emailRefinementInput : emailBodyInput)?.focus();
     return;
   }
 
@@ -137,12 +161,14 @@ autoGenerateButton?.addEventListener("click", async () => {
     const result = await generateEmailTemplate(
       description,
       window.bzComposer?.getSelectedTemplateResources?.() || {},
+      { currentTemplate: hasExistingTemplate ? editorContent : "" },
     );
     if (typeof result?.data?.html !== "string" || !result.data.html.trim()) {
       throw new Error("Gemini returned an empty email template. Try revising your description.");
     }
     emailBodyInput.value = result.data.html;
     emailBodyInput.dispatchEvent(new Event("input", { bubbles: true }));
+    if (emailRefinementInput) emailRefinementInput.value = "";
     showToast("success", "Email template generated. Review it before saving.");
   } catch (error) {
     showToast("error", error.message || "Could not generate the email template.");
@@ -218,9 +244,11 @@ function renderSheetSummary() {
   if (!sheetPlanSummaryCopy || !sheetPlanSummaryList) return;
   sheetPlanSummaryList.replaceChildren();
   const clearButton = document.getElementById("sheet-plan-clear");
+  const editButton = document.getElementById("sheet-plan-edit");
   const hasSelectedFile = Boolean(sheetPlan?.file);
   if (sheetPlanSummary) sheetPlanSummary.hidden = !hasSelectedFile;
   if (clearButton) clearButton.hidden = !hasSelectedFile;
+  if (editButton) editButton.hidden = !hasSelectedFile;
   if (!hasSelectedFile) return;
   if (!sheetPlan.sheet) {
     sheetPlanSummaryCopy.textContent = "Select a sheet tab to finish setup.";
@@ -247,15 +275,15 @@ function renderVariableTags() {
   sheetVariableTags.replaceChildren();
   for (const [name, column] of Object.entries(sheetPlan?.variableColumns || {})) {
     const tag = el("span", "sheet-variable-tag");
-    const insert = el("button", "sheet-variable-tag", `{${name}}`);
+    const insert = el("button", "sheet-variable-tag", `{{${name}}}`);
     insert.type = "button";
-    insert.setAttribute("aria-label", `Insert {${name}} into the email body`);
+    insert.setAttribute("aria-label", `Insert {{${name}}} into the email body`);
     insert.addEventListener("click", () => {
       const body = document.getElementById("cmp-body");
       if (!body) return;
       const start = body.selectionStart;
       const end = body.selectionEnd;
-      const token = `{${name}}`;
+      const token = `{{${name}}}`;
       body.value = `${body.value.slice(0, start)}${token}${body.value.slice(end)}`;
       body.focus();
       body.setSelectionRange(start + token.length, start + token.length);
@@ -281,7 +309,20 @@ function renderPickerVariables() {
   if (!sheetPickerVariableList) return;
   sheetPickerVariableList.replaceChildren();
   for (const [name, column] of Object.entries(sheetPlan?.variableColumns || {})) {
-    const item = el("span", "sheet-variable-tag", `{${name}} \u00B7 ${column}`);
+    const item = el("div", "sheet-picker-variable-item");
+    const variable = el("span", "", `{{${name}}}`);
+    const sourceColumn = el("span", "", `Spreadsheet column: ${column}`);
+    const remove = el("button", "sheet-picker-variable-remove", "\u00D7");
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Remove variable ${name}`);
+    remove.title = `Remove {{${name}}}`;
+    remove.addEventListener("click", () => {
+      delete sheetPlan.variableColumns[name];
+      renderPickerVariables();
+      renderVariableTags();
+      renderSheetSummary();
+    });
+    item.append(variable, sourceColumn, remove);
     sheetPickerVariableList.append(item);
   }
 }
@@ -386,7 +427,7 @@ async function loadSheetConnections() {
     }
     if (!sheetPlan && selected?.status === "active") {
       setSheetPlan({
-        version: 1,
+        version: 2,
         provider: "google_sheets",
         connection_id: selected.id,
         file: null,
@@ -569,6 +610,12 @@ async function browseGoogleSheets() {
     return;
   }
   const browseButton = document.getElementById("sheet-picker-browse");
+  const bodyBeforePicker = emailBodyInput?.value;
+  const restoreComposerBody = () => {
+    if (!emailBodyInput || bodyBeforePicker === undefined || emailBodyInput.value === bodyBeforePicker) return;
+    emailBodyInput.value = bodyBeforePicker;
+    emailBodyInput.dispatchEvent(new Event("input", { bubbles: true }));
+  };
   if (browseButton) browseButton.disabled = true;
   setSheetPickerMessage("Opening Google Picker...");
   showToast("info", "Opening Google Picker...");
@@ -601,6 +648,7 @@ async function browseGoogleSheets() {
         if (pickerHandled) return;
         if (data.action === window.google.picker.Action.CANCEL) {
           closeGooglePicker();
+          restoreComposerBody();
           showToast("info", "Spreadsheet selection cancelled.");
           resumeScheduleComposerAfterSheetSetup();
           return;
@@ -609,25 +657,33 @@ async function browseGoogleSheets() {
         const document = data.docs?.[0];
         if (!document?.id) {
           closeGooglePicker();
+          restoreComposerBody();
           setSheetPickerMessage("Google Picker did not return a spreadsheet.", true);
           showToast("error", "Google Picker did not return a spreadsheet.");
           resumeScheduleComposerAfterSheetSetup();
           return;
         }
         const file = { id: String(document.id), name: String(document.name || "Untitled spreadsheet") };
-        sheetPlan = {
-          ...(sheetPlan || {}),
-          version: 1,
-          provider: "google_sheets",
-          connection_id: activeScheduleDatabaseId,
-          file,
-          sheet: null,
-          headerRow: 1,
-          startRow: 2,
-          endRow: null,
-          emailColumn: "",
-          variableColumns: {},
-        };
+        const sameSpreadsheet = String(sheetPlan?.file?.id || "") === file.id;
+        sheetPlan = sameSpreadsheet
+          ? {
+            ...sheetPlan,
+            connection_id: activeScheduleDatabaseId,
+            file: { ...sheetPlan.file, ...file },
+          }
+          : {
+            version: 2,
+            provider: "google_sheets",
+            connection_id: activeScheduleDatabaseId,
+            file,
+            sheet: null,
+            headerRow: 1,
+            startRow: 2,
+            endRow: null,
+            emailColumn: "",
+            variableColumns: {},
+          };
+        restoreComposerBody();
         setSheetPlan(sheetPlan);
         closeGooglePicker();
         showToast("success", "Spreadsheet selected. Finish setting up its recipient columns.");
@@ -638,6 +694,7 @@ async function browseGoogleSheets() {
     setSheetPickerMessage("Select a spreadsheet in Google Picker.");
   } catch (error) {
     closeGooglePicker();
+    restoreComposerBody();
     setSheetPickerMessage(`Could not open Google Picker: ${error.message}`, true);
     showToast("error", `Could not open Google Picker: ${error.message}`);
     resumeScheduleComposerAfterSheetSetup();
@@ -668,17 +725,29 @@ function validateCurrentSheetPlan(subject, body) {
   }
 
   const mappings = sheetPlan.variableColumns || {};
-  const required = inspectTemplateVariables(subject, body).variables;
+  let required;
+  try {
+    required = inspectCurrentTemplateVariables(subject, body).variables;
+  } catch (error) {
+    errors.push(error.message);
+    return errors;
+  }
   const missing = required.filter((name) => !mappings[name]);
   if (missing.length) {
-    errors.push(`Choose a spreadsheet column for ${missing.map((name) => `{${name}}`).join(", ")}.`);
+    errors.push(`Choose a spreadsheet column for ${missing.map((name) => `{{${name}}}`).join(", ")}.`);
   }
-  const usedVariables = new Set(inspectTemplateVariables(subject, body).variables);
+  const usedVariables = new Set(required);
   const unused = Object.keys(mappings).filter((name) => !usedVariables.has(name));
   if (unused.length) {
-    errors.push(`Use each selected variable in the subject or email body: ${unused.map((name) => `{${name}}`).join(", ")}.`);
+    errors.push(`Use each selected variable in the subject or email body: ${unused.map((name) => `{{${name}}}`).join(", ")}.`);
   }
   return errors;
+}
+
+function inspectCurrentTemplateVariables(...parts) {
+  return sheetPlan?.version === 1
+    ? inspectLegacyTemplateVariables(...parts)
+    : inspectTemplateVariables(...parts);
 }
 
 window.bzComposer = window.bzComposer || {};
@@ -746,6 +815,9 @@ connectDatabaseBtns.forEach((button) => button.addEventListener("click", () => {
 }));
 document.getElementById("sheet-picker-close")?.addEventListener("click", finishSheetSetup);
 document.getElementById("sheet-picker-cancel")?.addEventListener("click", finishSheetSetup);
+document.getElementById("sheet-plan-edit")?.addEventListener("click", () => {
+  void openSheetPicker();
+});
 document.getElementById("sheet-plan-clear")?.addEventListener("click", () => setSheetPlan(null));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && sheetPicker?.classList.contains("open")) finishSheetSetup();
@@ -773,7 +845,13 @@ document.getElementById("sheet-picker-create")?.addEventListener("click", async 
 
   const subject = document.querySelector('#cmp-form [name="subject"]')?.value || "";
   const body = document.getElementById("cmp-body")?.value || "";
-  const variables = inspectTemplateVariables(subject, body).variables;
+  let variables;
+  try {
+    variables = inspectCurrentTemplateVariables(subject, body).variables;
+  } catch (error) {
+    setSheetPickerMessage(error.message, true);
+    return;
+  }
   if (variables.length > 100) {
     setSheetPickerMessage("This email has more than 100 variables. Remove some variables before creating a spreadsheet.", true);
     return;
@@ -786,7 +864,7 @@ document.getElementById("sheet-picker-create")?.addEventListener("click", async 
   try {
     const created = await createGoogleSheetsSpreadsheet(projectId, connectionId, title, headers);
     sheetPlan = {
-      version: 1,
+      version: sheetPlan?.version === 1 ? 1 : 2,
       provider: "google_sheets",
       connection_id: connectionId,
       file: { id: created.id, name: created.name, url: created.url },
@@ -856,7 +934,7 @@ sheetPickerTab?.addEventListener("change", () => {
   if (sheetPickerStartRow) sheetPickerStartRow.value = String(startRow);
   if (sheetPickerEndRow) sheetPickerEndRow.value = "";
   sheetPlan = {
-    version: 1,
+    version: sheetPlan?.version === 1 ? 1 : 2,
     provider: "google_sheets",
     connection_id: activeScheduleDatabaseId,
     file,
@@ -905,14 +983,14 @@ document.getElementById("sheet-picker-add-variable")?.addEventListener("click", 
     return;
   }
   if (Object.hasOwn(sheetPlan.variableColumns || {}, name)) {
-    setSheetPickerMessage(`The variable {${name}} already has a column.`, true);
+    setSheetPickerMessage(`The variable {{${name}}} already has a column.`, true);
     return;
   }
   sheetPlan.variableColumns = { ...(sheetPlan.variableColumns || {}), [name]: column };
   if (sheetPickerVariableName) sheetPickerVariableName.value = "";
   renderVariableTags();
   renderPickerVariables();
-  setSheetPickerMessage(`Added {${name}} from column ${column}.`);
+  setSheetPickerMessage(`Added {{${name}}} from column ${column}.`);
 });
 document.getElementById("sheet-picker-apply")?.addEventListener("click", () => {
   const selectedConnection = scheduleDatabaseConnections.find((connection) => connection.id === sheetPlan?.connection_id);

@@ -1,10 +1,10 @@
 import { authenticatedFetch } from "../auth/api.js";
 import {
   EMAIL_HTML_DOCUMENT_ERROR,
-  isFullEmailHtmlDocument,
+  validateEmailHtml,
 } from "../utils/emailHtmlDocument.js";
 
-const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 function getImageSources(html) {
   const document = new DOMParser().parseFromString(String(html || ""), "text/html");
@@ -80,8 +80,9 @@ function validateFileUrl(value) {
 }
 
 export async function uploadAndRewriteEmailImages(html, files = []) {
-  if (!isFullEmailHtmlDocument(html)) {
-    throw new Error(EMAIL_HTML_DOCUMENT_ERROR);
+  const validation = validateEmailHtml(html);
+  if (!validation.valid) {
+    throw new Error(validation.message || EMAIL_HTML_DOCUMENT_ERROR);
   }
   const { document, images } = getImageSources(html);
   const filesByPath = new Map();
@@ -93,7 +94,7 @@ export async function uploadAndRewriteEmailImages(html, files = []) {
       throw new Error("Two selected images have the same upload path. Re-upload them before saving.");
     }
     if (entry.file.size > MAX_IMAGE_SIZE) {
-      throw new Error(`${entry.file.name}: images must be 2 MB or smaller.`);
+      throw new Error(`${entry.file.name}: images must be 5 MB or smaller.`);
     }
     filesByPath.set(entry.relativePath, entry);
   }

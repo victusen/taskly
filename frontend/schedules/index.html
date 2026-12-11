@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>bzade - Schedules</title>
+  <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/png" href="../logo-2.png" />
   <link rel="preload" as="image" href="../icon-gsheet.png" fetchpriority="high">
   <link rel="preload" as="image" href="../icon-supabase.png" fetchpriority="high">
@@ -687,6 +688,7 @@
     .cmp-editor-bar .cmp-tool:hover { background: #374151; border-color: #374151; color: #ffffff; }
     .cmp-code { display: block; width: 100%; min-height: 320px; box-sizing: border-box; padding: 16px; border: 0; border-radius: 0; resize: vertical; background: #ffffff; color: #111111; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; line-height: 1.6; white-space: pre; tab-size: 2; }
     .cmp-code:focus { outline: none; }
+    .cmp-code-drop-active { border: 2px dashed #7c3aed !important; background: #faf5ff; }
     .cmp-design-heading { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .cmp-auto-generate {
       position: absolute; top: 50%; right: 0; transform: translateY(-50%);
@@ -703,12 +705,20 @@
     .cmp-auto-generate-spinner { width: 14px; height: 14px; border: 2px solid #7c3aed; border-right-color: transparent; border-radius: 50%; animation: cmp-auto-generate-spin .7s linear infinite; }
     @keyframes cmp-auto-generate-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .cmp-auto-generate-spinner { animation-duration: 1.5s; } }
-    .cmp-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; padding: 12px; border-top: 1px solid #d9d9d9; }
+    .cmp-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 140px)); gap: 10px; padding: 12px; border-top: 1px solid #d9d9d9; }
     .cmp-assets[hidden] { display: none; }
-    .cmp-asset { display: flex; flex-direction: column; gap: 6px; padding: 6px; font: inherit; font-size: 12px; color: #111111; text-align: left; background: #ffffff; border: 1px solid #d9d9d9; border-radius: 6px; cursor: pointer; }
-    .cmp-asset:hover { border-color: #111111; }
-    .cmp-asset img { width: 100%; height: 90px; object-fit: contain; background: #f5f5f5; border-radius: 4px; }
-    .cmp-asset span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmp-asset { position: relative; min-width: 0; overflow: hidden; border: 1px solid #d9d9d9; border-radius: 6px; background: #ffffff; }
+    .cmp-asset-insert { display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 6px; padding: 6px; border: 0; background: transparent; color: #111111; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+    .cmp-asset-insert:hover { background: #f9fafb; }
+    .cmp-asset img { width: 100%; height: 70px; object-fit: contain; background: #f5f5f5; border-radius: 4px; }
+    .cmp-asset span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cmp-asset-remove { position: absolute; top: 8px; right: 8px; display: grid; width: 20px; height: 20px; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.55); border-radius: 50%; background: rgba(17,24,39,.48); color: #fff; font: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+    .cmp-asset-remove:hover, .cmp-asset-remove:focus-visible { background: rgba(17,24,39,.78); }
+    .cmp-refinement { display: grid; gap: 6px; margin-top: 12px; }
+    .cmp-refinement-label { color: #4b5563; font-size: 12px; font-weight: 600; }
+    .cmp-refinement-input { min-height: 64px; padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 7px; color: #111827; font: inherit; font-size: 13px; resize: vertical; }
+    .cmp-refinement-input:focus { outline: 2px solid #7c3aed; outline-offset: 1px; border-color: #7c3aed; }
+    .cmp-refinement-input[aria-invalid="true"] { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.12); }
     .cmp-muted { font-size: 13px; color: #6b7280; }
 
     .cmp-foot { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
@@ -791,6 +801,7 @@
     .cmp-connect-database svg { width: 16px; height: 16px; flex-shrink: 0; }
     .sheet-plan-summary { margin-top: 16px; padding: 14px; border: 1px solid #e5e7eb; border-radius: 10px; background: #fafafa; }
     .sheet-plan-summary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .sheet-plan-summary-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 6px; }
     .sheet-plan-summary-title { margin: 0; color: #111827; font-size: 13px; font-weight: 650; }
     .sheet-plan-summary-copy { margin: 4px 0 0; color: #6b7280; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
     .sheet-plan-summary-list { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; color: #374151; font-size: 12px; overflow-wrap: anywhere; }
@@ -810,20 +821,26 @@
     .sheet-picker-message { margin: 0; color: #6b7280; font-size: 12px; line-height: 1.5; }
     .sheet-picker-message[data-error="true"] { color: #b91c1c; }
     .sheet-picker-column-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .sheet-picker-variable-add { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
-    .sheet-picker-variable-list, .sheet-variable-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+    .sheet-picker-variable-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+    .sheet-picker-variable-list { display: grid; gap: 8px; }
+    .sheet-variable-tags { display: flex; flex-wrap: wrap; gap: 7px; }
     .sheet-picker-variable-list:empty, .sheet-variable-tags:empty { display: none; }
+    .sheet-picker-variable-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 10px 32px 10px 10px; overflow: hidden; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
+    .sheet-picker-variable-item span { min-width: 0; overflow: hidden; color: #374151; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .sheet-picker-variable-remove { position: absolute; top: 5px; right: 5px; display: grid; width: 20px; height: 20px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #6b7280; font-size: 16px; line-height: 1; cursor: pointer; }
+    .sheet-picker-variable-remove:hover, .sheet-picker-variable-remove:focus-visible { background: #fee2e2; color: #b91c1c; }
     .sheet-variable-tag { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #bbf7d0; border-radius: 999px; padding: 4px 9px; background: #f0fdf4; color: #166534; font: inherit; font-size: 12px; cursor: pointer; }
     .sheet-variable-tag:hover { background: #dcfce7; }
     .sheet-variable-remove { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
     body[data-theme="dark"] .sheet-variable-tag { border-color: #166534; background: #052e16; color: #bbf7d0; }
-    .sheet-picker-secondary { padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 7px; background: #fff; color: #374151; font: inherit; font-size: 12px; cursor: pointer; }
+    .sheet-picker-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 7px; background: #fff; color: #374151; font: inherit; font-size: 12px; cursor: pointer; }
     .sheet-picker-primary { padding: 8px 13px; border: 1px solid #111827; border-radius: 7px; background: #111827; color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
     .sheet-picker-primary:disabled, .sheet-picker-secondary:disabled { opacity: .55; cursor: wait; }
     .sheet-picker-section-title { margin: 0; color: #111827; font-size: 13px; font-weight: 650; }
     .sheet-picker-connect-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 9px; background: #f9fafb; }
     .sheet-picker-connect-actions, .sheet-picker-browse-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .sheet-picker-browse-actions > button { flex: 1 1 160px; }
+    .col-empty-third a { pointer-events: auto; color: #166534; text-decoration: underline; }
     .sheet-picker-open-file { color: #166534; font-size: 12px; font-weight: 600; text-decoration: underline; }
     .sheet-picker-confirm:disabled { opacity: .5; cursor: not-allowed; }
     @media (max-width: 600px) {
@@ -833,6 +850,8 @@
       .sheet-picker-connect-row { grid-template-columns: 1fr; }
       .sheet-picker-connect-actions > button { flex: 1; }
       .sheet-picker-browse-actions > button { flex: 1 1 140px; }
+      .sheet-picker-variable-add { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sheet-picker-variable-add > button { grid-column: 1 / -1; justify-self: start; }
     }
     .sched-editor-body .cmp-code { min-height: 350px; height: 350px; overflow-y: auto; resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }
     .sched-editor-body .cmp-editor { border-radius: 10px; }
@@ -1594,7 +1613,10 @@
                               <h3 id="sheet-plan-summary-title" class="sheet-plan-summary-title">Spreadsheet recipients</h3>
                               <p id="sheet-plan-summary-copy" class="sheet-plan-summary-copy">No spreadsheet selected. Choose a spreadsheet and sheet tab to use for this schedule.</p>
                             </div>
-                            <button type="button" class="sheet-picker-secondary" id="sheet-plan-clear" hidden>Remove spreadsheet</button>
+                            <div class="sheet-plan-summary-actions">
+                              <button type="button" class="sheet-picker-secondary" id="sheet-plan-edit">Edit recipients</button>
+                              <button type="button" class="sheet-picker-secondary" id="sheet-plan-clear" hidden>Remove spreadsheet</button>
+                            </div>
                           </div>
                           <ul class="sheet-plan-summary-list" id="sheet-plan-summary-list"></ul>
                         </section>
@@ -1651,6 +1673,10 @@
                           <textarea id="cmp-body" class="cmp-code" wrap="soft" spellcheck="false" placeholder="Describe the email to generate, or write HTML directly."></textarea>
                           <div id="cmp-assets" class="cmp-assets" hidden></div>
                         </div>
+                        <label class="cmp-refinement" for="cmp-refinement">
+                          <span class="cmp-refinement-label">Refine the generated email</span>
+                          <textarea id="cmp-refinement" class="cmp-refinement-input" rows="2" placeholder="After generating a template, describe what you want to improve and generate again."></textarea>
+                        </label>
 
                         <div id="cmp-preview-panel" hidden style="border:1px solid #d9d9d9; border-radius:10px; padding:16px; background:#fafafa; min-height:120px; margin-top:14px;">
                           <p style="font-size:11px; font-weight:600; text-transform:uppercase; color:#888; letter-spacing:0.06em; margin-bottom:10px;">Preview</p>
@@ -1750,7 +1776,7 @@
 
     <!-- Column 3: Third Side -->
     <div class="col-empty-third">
-      <p>Hi, User. We are still working on this page. Can you tell us what you'd like to see <a href="www.bzade.app/feedback">here</a></p>
+      <p>Hi, User. We are still working on this page. Can you tell us what you'd like to see <a href="/feedback">here</a></p>
     </div>
   </div>
 
@@ -1783,7 +1809,7 @@
           <span>Choose a spreadsheet</span>
           <div class="sheet-picker-browse-actions">
             <button type="button" class="sheet-picker-secondary" id="sheet-picker-browse" disabled>Browse with Google Picker</button>
-            <button type="button" class="sheet-picker-secondary" id="sheet-picker-create" disabled>Create new spreadsheet</button>
+            <button type="button" class="sheet-picker-secondary" id="sheet-picker-create" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create new spreadsheet</button>
           </div>
           <select id="sheet-picker-file" aria-label="Selected spreadsheet" disabled><option value="">No spreadsheet selected</option></select>
           <a class="sheet-picker-open-file" id="sheet-picker-open-file" href="#" target="_blank" rel="noopener" hidden>Open spreadsheet to add recipients</a>
@@ -1810,6 +1836,7 @@
           Recipient email column
           <select id="sheet-picker-email-column" disabled><option value="">Choose a column</option></select>
         </label>
+        <div id="sheet-picker-variable-list" class="sheet-picker-variable-list" aria-label="Selected variable columns"></div>
         <div class="sheet-picker-variable-add">
           <label class="sheet-picker-field">
             Variable name
@@ -1819,9 +1846,8 @@
             Spreadsheet column
             <select id="sheet-picker-variable-column" disabled><option value="">Choose a column</option></select>
           </label>
-          <button type="button" class="sheet-picker-secondary" id="sheet-picker-add-variable" disabled>Add variable</button>
+          <button type="button" class="sheet-picker-secondary" id="sheet-picker-add-variable" disabled><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add variable</button>
         </div>
-        <div id="sheet-picker-variable-list" class="sheet-picker-variable-list" aria-label="Selected variable columns"></div>
       </div>
       <footer class="sheet-picker-footer">
         <button type="button" class="cmp-cancel" id="sheet-picker-cancel">Cancel</button>
@@ -1907,7 +1933,7 @@ import { uploadAndRewriteEmailImages } from "../scripts/api/emailAssets.js";
 import { initEmailComposerEditor } from "../scripts/ui/emailComposerEditor.js";
 import {
   EMAIL_HTML_DOCUMENT_ERROR,
-  isFullEmailHtmlDocument,
+  validateEmailHtml,
 } from "../scripts/utils/emailHtmlDocument.js";
 /* Job composer. Create mode sits where the empty state is. Edit mode moves the same composer under the job being edited. */
 (() => {
@@ -1931,6 +1957,7 @@ import {
   const dateInput = document.getElementById("cmp-date");
   const timeInput = document.getElementById("cmp-time");
   const bodyInput = document.getElementById("cmp-body");
+  const refinementInput = document.getElementById("cmp-refinement");
   const errorBox = document.getElementById("cmp-error");
   const createButton = document.getElementById("cmp-create");
   const jobRows = document.getElementById("job-rows");
@@ -2192,6 +2219,7 @@ import {
     subjectInput.value = config.subject || "";
     senderNameInput.value = config.sender_name || "";
     bodyInput.value = config.body || "";
+    refinementInput.value = "";
     window.bzComposer.setSheetPlan?.(config.spreadsheet || null);
     dateInput.value = datePart || "";
     timeInput.value = timePart ? timePart.slice(0, 5) : "09:00";
@@ -2248,6 +2276,7 @@ import {
     document.body.style.overflow = "";
     editingId = null;
     mode = "create";
+    emailEditor.clearAssets();
     clearError();
   }
 
@@ -2294,6 +2323,7 @@ import {
     subjectInput.value = draft.subject || "";
     senderNameInput.value = draft.sender_name || "";
     bodyInput.value = draft.body || "";
+    refinementInput.value = "";
     window.bzComposer.setSheetPlan?.(draft.spreadsheet || null);
     dateInput.value = draft.date || dateInput.value;
     timeInput.value = draft.time || "09:00";
@@ -2346,8 +2376,9 @@ import {
   }
 
   async function saveCurrentDraft() {
-    if (!isFullEmailHtmlDocument(bodyInput.value)) {
-      throw new Error(EMAIL_HTML_DOCUMENT_ERROR);
+    const validation = validateEmailHtml(bodyInput.value);
+    if (!validation.valid) {
+      throw new Error(validation.message || EMAIL_HTML_DOCUMENT_ERROR);
     }
     if (typeof window.bzComposer.saveDraft !== "function") {
       throw new Error("Saving drafts is not available right now.");
@@ -2400,8 +2431,10 @@ import {
   window.bzComposer.showAfterSheets = showEditorAfterSheets;
   window.bzComposer.getSelectedTemplateResources = () => {
     const sheetPlan = window.bzComposer.getSheetPlan?.() || null;
+    const selectedAssets = emailEditor.getUploadFiles();
     return {
-      selectedAssetPaths: emailEditor.getUploadFiles().map(({ relativePath }) => relativePath),
+      selectedAssetPaths: selectedAssets.map(({ relativePath }) => relativePath),
+      selectedAssetNames: selectedAssets.map(({ name }) => name),
       dataVariables: Object.keys(sheetPlan?.variableColumns || {}),
     };
   };
@@ -2441,8 +2474,9 @@ import {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!isFullEmailHtmlDocument(bodyInput.value)) {
-      showError(EMAIL_HTML_DOCUMENT_ERROR, [bodyInput]);
+    const htmlValidation = validateEmailHtml(bodyInput.value);
+    if (!htmlValidation.valid) {
+      showError(htmlValidation.message || EMAIL_HTML_DOCUMENT_ERROR, [bodyInput]);
       return;
     }
     updateScheduleTimeConstraints();
@@ -2540,10 +2574,6 @@ import {
       issues.push({ field: "recipients", message: "Choose either direct recipients or spreadsheet recipients, not both." });
       issues.push({ field: "spreadsheet", message: "Remove the spreadsheet recipient source or clear the manual recipient list." });
     }
-    if (spreadsheet && how === "now") {
-      issues.push({ field: "schedule_type", message: "Spreadsheet emails must be scheduled for a date and time, not sent immediately." });
-    }
-
     if (issues.length) {
       showValidationIssues(issues);
       return;

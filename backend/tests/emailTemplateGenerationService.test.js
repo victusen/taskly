@@ -45,11 +45,13 @@ test("sanitizing a complete email document preserves its doctype and html root",
 test("template context keeps only image paths and available data variables", () => {
   assert.deepEqual(validateTemplateContext({
     selectedAssetPaths: ["images/hero.png"],
+    selectedAssetNames: ["hero.png"],
     dataVariables: ["first_name"],
     selectedLinks: ["https://example.com/welcome"],
     scheduleSettings: { subject: "Welcome", recipientCount: 2 },
   }), {
     selectedAssetPaths: ["images/hero.png"],
+    selectedAssetNames: ["hero.png"],
     dataVariables: ["first_name"],
   });
 });
@@ -57,6 +59,7 @@ test("template context keeps only image paths and available data variables", () 
 test("missing template context is optional and empty context produces no CSV", () => {
   const emptyContext = {
     selectedAssetPaths: [],
+    selectedAssetNames: [],
     dataVariables: [],
   };
   assert.deepEqual(validateTemplateContext(null), emptyContext);
@@ -90,7 +93,7 @@ test("template context rejects unsafe paths, duplicate assets, and invalid data 
   );
 });
 
-test("Gemini generateContent receives the client message, image paths, and data variables as CSV", async () => {
+test("Gemini receives the brief and selected resources in its generation request", async () => {
   const originalApiKey = ENV.GEMINI_API_KEY;
   let generationRequest;
   ENV.GEMINI_API_KEY = "test-gemini-api-key";
@@ -98,7 +101,7 @@ test("Gemini generateContent receives the client message, image paths, and data 
     models: {
       generateContent: async (request) => {
         generationRequest = request;
-        return { text: "<p>Hello</p>" };
+        return { text: '<p>Hello {{first_name}}</p><img src="images/slot/hero.png" alt="hero">' };
       },
     },
   };
@@ -106,6 +109,7 @@ test("Gemini generateContent receives the client message, image paths, and data 
   try {
     await generateEmailTemplate("Write a welcome email.", {
       selectedAssetPaths: ["images/slot/hero.png"],
+      selectedAssetNames: ["hero.png"],
       dataVariables: ["first_name"],
       selectedLinks: ["https://example.com/welcome"],
       scheduleSettings: {
@@ -114,22 +118,140 @@ test("Gemini generateContent receives the client message, image paths, and data 
         recipientCount: 2,
       },
     }, {
-      generateContent: (message, context) =>
-        generateEmailTemplateContent(message, context, mockAi),
+      currentTemplate: "<html><body><p>Old template</p></body></html>",
+      generateContent: (message, context, currentTemplate) =>
+        generateEmailTemplateContent(message, context, mockAi, currentTemplate),
     });
 
-    assert.equal(generationRequest.model, "gemini-3.8-flash");
-    assert.match(
-      generationRequest.contents,
-      /"image_path","img_src","images\/slot\/hero\.png"/,
-    );
-    assert.match(generationRequest.contents, /"data_variable","token","\{first_name\}"/);
+    assert.equal(generationRequest.model, "gemini-3.5-flash-lite");
+    const promptData = JSON.parse(generationRequest.contents);
+    assert.match(promptData.selectedResourcesCsv, /"image_path","img_src","images\/slot\/hero\.png"/);
+    assert.match(promptData.selectedResourcesCsv, /"image_name","file_name","hero\.png"/);
+    assert.match(promptData.selectedResourcesCsv, /"data_variable","token","{{first_name}}"/);
+    assert.equal(promptData.clientBrief, "Write a welcome email.");
+    assert.equal(promptData.existingTemplate, "<html><body><p>Old template</p></body></html>");
     assert.doesNotMatch(generationRequest.contents, /example\.com|scheduleType|recipientCount|schedule settings/);
-    assert.match(generationRequest.contents, /"Write a welcome email\."/);
-    assert.match(generationRequest.contents, /No em dashes in the text content/);
+    assert.match(generationRequest.config.systemInstruction, /use every selected name at least once/i);
+    assert.match(generationRequest.config.systemInstruction, /Use \{\{first_name\}\} for a direct value/);
+    assert.match(generationRequest.config.systemInstruction, /restricted arithmetic grammar only/);
+    assert.match(generationRequest.config.systemInstruction, /Do not mention the editor or hosting platform/i);
+    assert.match(generationRequest.config.systemInstruction, /Return only a clean HTML fragment/i);
+    assert.doesNotMatch(generationRequest.config.systemInstruction, /Bzade|Boundless/i);
   } finally {
     ENV.GEMINI_API_KEY = originalApiKey;
   }
+});
+
+test("generated templates must use only the selected spreadsheet tokens", async () => {
+  const originalApiKey = ENV.GEMINI_API_KEY;
+  ENV.GEMINI_API_KEY = "test-gemini-api-key";
+  try {
+    const result = await generateEmailTemplate("Write a welcome email.", {
+      dataVariables: ["first_name"],
+    }, { generateContent: async () => "<p>Hello {{first_name}}</p>" });
+    assert.equal(result.html, "<p>Hello {{first_name}}</p>");
+
+    await assert.rejects(
+      generateEmailTemplate("Write a welcome email.", {
+        dataVariables: ["first_name"],
+      }, { generateContent: async () => "<p>Hello</p>" }),
+      {
+        code: "EMAIL_TEMPLATE_VARIABLES_MISMATCH",
+        message: /missing \{\{first_name\}\}/,
+      },
+    );
+    await assert.rejects(
+      generateEmailTemplate("Write a welcome email.", {
+        dataVariables: ["first_name"],
+      }, { generateContent: async () => "<p>Hello {{{amount + fetch(1)}}}</p>" }),
+      {
+        code: "EMAIL_TEMPLATE_VARIABLES_MISMATCH",
+        message: /safe arithmetic/,
+      },
+    );
+    await assert.rejects(
+      generateEmailTemplate("Write a welcome email.", {
+        dataVariables: ["first_name"],
+      }, { generateContent: async () => "<p>Hello {{last_name}}</p>" }),
+      {
+        code: "EMAIL_TEMPLATE_VARIABLES_MISMATCH",
+        message: /unselected \{\{last_name\}\}/,
+      },
+    );
+  } finally {
+    ENV.GEMINI_API_KEY = originalApiKey;
+  }
+});
+
+test("generated templates must use selected image paths and cannot invent relative image sources", async () => {
+  const originalApiKey = ENV.GEMINI_API_KEY;
+  ENV.GEMINI_API_KEY = "test-gemini-api-key";
+  const context = {
+    selectedAssetPaths: ["images/slot/hero.png"],
+    selectedAssetNames: ["hero.png"],
+  };
+  try {
+    const result = await generateEmailTemplate("Write a welcome email.", context, {
+      generateContent: async () => '<img src="images/slot/hero.png" alt="Hero">',
+    });
+    assert.match(result.html, /src="images\/slot\/hero\.png"/);
+
+    await assert.rejects(
+      generateEmailTemplate("Write a welcome email.", context, {
+        generateContent: async () => '<img src="images/other.png" alt="Hero">',
+      }),
+      {
+        code: "EMAIL_TEMPLATE_IMAGES_MISMATCH",
+        message: /selected images must each be used exactly once/,
+      },
+    );
+    await assert.rejects(
+      generateEmailTemplate("Write a welcome email.", {}, {
+        generateContent: async () => '<img src="images/not-selected.png" alt="Hero">',
+      }),
+      {
+        code: "EMAIL_TEMPLATE_IMAGES_MISMATCH",
+        message: /image source was not selected/,
+      },
+    );
+  } finally {
+    ENV.GEMINI_API_KEY = originalApiKey;
+  }
+});
+
+test("generated templates may use only links from the brief or existing template", async () => {
+  const originalApiKey = ENV.GEMINI_API_KEY;
+  ENV.GEMINI_API_KEY = "test-gemini-api-key";
+  try {
+    const result = await generateEmailTemplate(
+      "Invite readers to visit https://example.com/welcome.",
+      {},
+      { generateContent: async () => '<a href="https://example.com/welcome">Read more</a>' },
+    );
+    assert.match(result.html, /href="https:\/\/example\.com\/welcome"/);
+
+    await assert.rejects(
+      generateEmailTemplate("Write a welcome email.", {}, {
+        generateContent: async () => '<a href="https://example.com">Read more</a>',
+      }),
+      {
+        code: "EMAIL_TEMPLATE_LINKS_MISMATCH",
+        message: /link that was not provided/,
+      },
+    );
+  } finally {
+    ENV.GEMINI_API_KEY = originalApiKey;
+  }
+});
+
+test("template refinement must stay within the supported payload size", async () => {
+  await assert.rejects(
+    generateEmailTemplate("Make it more concise.", {}, {
+      currentTemplate: "x".repeat(100_001),
+      generateContent: async () => "<p>Updated</p>",
+    }),
+    { code: "EMAIL_CURRENT_TEMPLATE_INVALID" },
+  );
 });
 
 test("Gemini rejects a missing client message instead of using a fallback description", async () => {

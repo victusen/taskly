@@ -5,7 +5,7 @@ import { parse } from "parse5";
 
 import { ENV } from "../config/env.js";
 
-export const MAX_EMAIL_IMAGE_SIZE = 2 * 1024 * 1024;
+export const MAX_EMAIL_IMAGE_SIZE = 5 * 1024 * 1024;
 export const EMAIL_IMAGE_UPLOAD_EXPIRY_SECONDS = 150;
 
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -179,7 +179,7 @@ export async function createPresignedEmailAssetUploads(
       throw invalidRequest(`"${relativePath}" must be a PNG, JPEG, GIF, or WebP image.`);
     }
     if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > MAX_EMAIL_IMAGE_SIZE) {
-      throw invalidRequest(`"${relativePath}" must be 2 MB or smaller.`);
+      throw invalidRequest(`"${relativePath}" must be 5 MB or smaller.`);
     }
     filesByPath.set(relativePath, file);
   }

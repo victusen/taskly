@@ -1,10 +1,13 @@
+import { parseFragment } from "parse5";
 import { ENV } from "../config/env.js";
 import { generateEmailTemplateContent } from "../gemini.js";
 import { cleanEmailHtml } from "./emailBodyCleaner.js";
+import { inspectTemplateVariables } from "./sheetTemplate.js";
 
 const MAX_DESCRIPTION_LENGTH = 5_000;
 const MAX_SELECTED_ASSETS = 100;
 const MAX_DATA_VARIABLES = 100;
+const MAX_CURRENT_TEMPLATE_LENGTH = 100_000;
 const RELATIVE_IMAGE_PATH = /^images\/[A-Za-z0-9._/-]+$/;
 const DATA_VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
@@ -46,6 +49,7 @@ export function validateTemplateContext(value = {}) {
   }
 
   const assetPaths = value.selectedAssetPaths ?? [];
+  const assetNames = value.selectedAssetNames ?? [];
   const dataVariables = value.dataVariables ?? [];
   if (
     !Array.isArray(assetPaths) ||
@@ -64,6 +68,14 @@ export function validateTemplateContext(value = {}) {
     );
   }
   if (
+    !Array.isArray(assetNames) ||
+    (assetNames.length > 0 && assetNames.length !== assetPaths.length) ||
+    assetNames.some((name) =>
+      typeof name !== "string" ||
+      !name.trim() ||
+      name.length > 255 ||
+      /[\/\\\u0000-\u001f\u007f]/.test(name)
+    ) ||
     new Set(assetPaths).size !== assetPaths.length ||
     !Array.isArray(dataVariables) ||
     dataVariables.length > MAX_DATA_VARIABLES ||
@@ -81,6 +93,7 @@ export function validateTemplateContext(value = {}) {
 
   return {
     selectedAssetPaths: [...assetPaths],
+    selectedAssetNames: [...assetNames],
     dataVariables: [...dataVariables],
   };
 }
@@ -102,13 +115,141 @@ export function sanitizeGeneratedEmailHtml(value) {
   return html;
 }
 
+function validateGeneratedTemplateVariables(html, selectedVariables) {
+  const allowed = new Set(selectedVariables);
+  let found;
+  try {
+    found = new Set(inspectTemplateVariables(html));
+  } catch {
+    throw new EmailTemplateGenerationError(
+      502,
+      "EMAIL_TEMPLATE_VARIABLES_MISMATCH",
+      "Use {{variable_name}} for selected spreadsheet values or {{{amount * 2}}} for safe arithmetic. JavaScript and other code are not supported.",
+    );
+  }
+
+  const missing = selectedVariables.filter((name) => !found.has(name));
+  const unexpected = [...found].filter((name) => !allowed.has(name));
+  if (!missing.length && !unexpected.length) return;
+
+  const details = [];
+  if (missing.length) details.push(`missing ${missing.map((name) => `{{${name}}}`).join(", ")}`);
+  if (unexpected.length) details.push(`unselected ${unexpected.map((name) => `{{${name}}}`).join(", ")}`);
+  throw new EmailTemplateGenerationError(
+    502,
+    "EMAIL_TEMPLATE_VARIABLES_MISMATCH",
+    `The generated template's spreadsheet variables do not match your selection (${details.join("; ")}). Generate again or correct the variables in the template.`,
+  );
+}
+
+function getElementAttributeValues(html, tagName, attributeName) {
+  const values = [];
+  const visit = (node) => {
+    if (node.tagName === tagName) {
+      const attribute = node.attrs?.find((item) => item.name === attributeName);
+      if (attribute) values.push(attribute.value);
+    }
+    for (const child of node.childNodes || []) visit(child);
+    if (node.content) visit(node.content);
+  };
+  visit(parseFragment(html));
+  return values;
+}
+
+function normalizeUrl(value) {
+  try {
+    return new URL(value).href;
+  } catch {
+    return value;
+  }
+}
+
+function getAllowedUrls(description, currentTemplate) {
+  const allowed = new Set();
+  const addUrl = (value) => {
+    allowed.add(value);
+    allowed.add(normalizeUrl(value));
+  };
+  for (const match of description.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+    addUrl(match[0].replace(/[),.!?;:]+$/, ""));
+  }
+  for (const match of description.matchAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi)) {
+    addUrl(`mailto:${match[0]}`);
+  }
+  for (const tag of ["a", "img"]) {
+    const attribute = tag === "a" ? "href" : "src";
+    for (const value of getElementAttributeValues(currentTemplate, tag, attribute)) {
+      addUrl(value);
+    }
+  }
+  return allowed;
+}
+
+function validateGeneratedTemplateImages(html, selectedAssetPaths, allowedUrls) {
+  const sources = getElementAttributeValues(html, "img", "src");
+  const invalidSources = sources.filter((source) => {
+    if (selectedAssetPaths.includes(source)) return false;
+    try {
+      const url = new URL(source);
+      return (
+        (url.protocol !== "http:" && url.protocol !== "https:") ||
+        (!allowedUrls.has(source) && !allowedUrls.has(url.href))
+      );
+    } catch {
+      return true;
+    }
+  });
+  const missingOrRepeated = selectedAssetPaths.filter(
+    (path) => sources.filter((source) => source === path).length !== 1,
+  );
+  if (!invalidSources.length && !missingOrRepeated.length) return;
+
+  const details = [];
+  if (missingOrRepeated.length) {
+    details.push(`selected images must each be used exactly once: ${missingOrRepeated.join(", ")}`);
+  }
+  if (invalidSources.length) details.push("an image source was not selected or provided");
+  throw new EmailTemplateGenerationError(
+    502,
+    "EMAIL_TEMPLATE_IMAGES_MISMATCH",
+    `The generated template's images do not match your selection (${details.join("; ")}). Generate again or correct the image sources in the template.`,
+  );
+}
+
+function validateGeneratedTemplateLinks(html, allowedUrls) {
+  const invalidLinks = getElementAttributeValues(html, "a", "href").filter((href) => {
+    if (allowedUrls.has(href)) return false;
+    try {
+      return !allowedUrls.has(new URL(href).href);
+    } catch {
+      return true;
+    }
+  });
+  if (!invalidLinks.length) return;
+  throw new EmailTemplateGenerationError(
+    502,
+    "EMAIL_TEMPLATE_LINKS_MISMATCH",
+    "The generated template contains a link that was not provided. Remove it or include the exact link in your description.",
+  );
+}
+
 export async function generateEmailTemplate(
   description,
   templateContext = {},
-  { generateContent = generateEmailTemplateContent } = {},
+  { generateContent = generateEmailTemplateContent, currentTemplate = "" } = {},
 ) {
   const prompt = validateEmailDescription(description);
   const selectedResources = validateTemplateContext(templateContext);
+  if (
+    typeof currentTemplate !== "string" ||
+    currentTemplate.length > MAX_CURRENT_TEMPLATE_LENGTH
+  ) {
+    throw new EmailTemplateGenerationError(
+      400,
+      "EMAIL_CURRENT_TEMPLATE_INVALID",
+      "The template being refined is too large. Shorten it and try again.",
+    );
+  }
   if (!ENV.GEMINI_API_KEY) {
     throw new EmailTemplateGenerationError(
       503,
@@ -119,7 +260,9 @@ export async function generateEmailTemplate(
 
   let generatedText;
   try {
-    generatedText = await generateContent(prompt, selectedResources);
+    generatedText = generateContent === generateEmailTemplateContent
+      ? await generateContent(prompt, selectedResources, undefined, currentTemplate)
+      : await generateContent(prompt, selectedResources, currentTemplate);
   } catch (error) {
     const status = Number(error?.status || error?.statusCode);
     console.error(`[AI EMAIL TEMPLATE] Gemini request failed${status ? ` with HTTP ${status}` : ""}.`);
@@ -137,5 +280,10 @@ export async function generateEmailTemplate(
     );
   }
 
-  return { html: sanitizeGeneratedEmailHtml(generatedText) };
+  const html = sanitizeGeneratedEmailHtml(generatedText);
+  const allowedUrls = getAllowedUrls(prompt, currentTemplate);
+  validateGeneratedTemplateVariables(html, selectedResources.dataVariables);
+  validateGeneratedTemplateImages(html, selectedResources.selectedAssetPaths, allowedUrls);
+  validateGeneratedTemplateLinks(html, allowedUrls);
+  return { html };
 }

@@ -248,11 +248,15 @@ export const scheduleService = {
       throw new ValidationError({ schedule_type: "Choose send now for an immediate email." });
     }
 
-    const value = validateScheduleInput(input);
+    const value = validateScheduleInput(input, new Date(), {
+      allowImmediateSpreadsheet: true,
+    });
     const project = await assertProject(userId, value.project_id);
     if (project.status !== "active") {
       throw new ServiceError(409, "PROJECT_PAUSED", "Resume this project before sending an email.");
     }
+    await assertConnection(userId, value.project_id, value.email_connection_id);
+    await assertScheduleDatabase(userId, value.project_id, value.config);
     await assertUnderPlanLimit(userId, value.project_id);
 
     const schedule = await insertSchedule(value);
