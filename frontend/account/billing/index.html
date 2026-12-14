@@ -515,6 +515,18 @@
       background: #ecfdf5;
       color: #065f46;
     }
+    .badge-payment-neutral,
+    .badge-payment-failed {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #f3f4f6;
+      color: #4b5563;
+    }
+    .badge-payment-failed { background: #fef2f2; color: #b91c1c; }
 
     /* Unbilled Charges section */
     .unbilled-list-box {
@@ -1186,58 +1198,23 @@
 
         <!-- 8. Invoice History Section -->
         <section class="render-card" id="sec-invoices">
-          <h2 class="render-card-title" style="margin-bottom: 4px;">Invoice History</h2>
-          <p class="render-card-subtitle">View or download your past invoices and receipts.</p>
+          <h2 class="render-card-title" style="margin-bottom: 4px;">Payment History</h2>
+          <p class="render-card-subtitle">Payment statuses shown here come from your account records. Receipts are not currently available.</p>
 
           <div class="projects-table-container">
             <table class="render-table">
               <thead>
                 <tr>
-                  <th>Date</th>
+                  <th>Resolved</th>
                   <th>Status</th>
-                  <th>Total</th>
-                  <th>Applied Credits</th>
-                  <th>Billed Total</th>
-                  <th style="text-align: right;">Receipt</th>
                 </tr>
               </thead>
               <tbody id="invoices-tbody">
                 <tr>
-                  <td style="font-weight: 500;">September 2026</td>
-                  <td><span class="badge-paid">Paid</span></td>
-                  <td>$0.00</td>
-                  <td>$0.00</td>
-                  <td style="font-weight: 600;">$0.00</td>
-                  <td style="text-align: right;">
-                    <button type="button" class="btn-outline-sm invoice-dl-btn">Download</button>
-                  </td>
-                </tr>
-                <tr>
-                  <td style="font-weight: 500;">August 2026</td>
-                  <td><span class="badge-paid">Paid</span></td>
-                  <td>$0.00</td>
-                  <td>$0.00</td>
-                  <td style="font-weight: 600;">$0.00</td>
-                  <td style="text-align: right;">
-                    <button type="button" class="btn-outline-sm invoice-dl-btn">Download</button>
-                  </td>
-                </tr>
-                <tr>
-                  <td style="font-weight: 500;">July 2026</td>
-                  <td><span class="badge-paid">Paid</span></td>
-                  <td>$0.00</td>
-                  <td>$0.00</td>
-                  <td style="font-weight: 600;">$0.00</td>
-                  <td style="text-align: right;">
-                    <button type="button" class="btn-outline-sm invoice-dl-btn">Download</button>
-                  </td>
+                  <td colspan="2" style="text-align: center; padding: 24px; color: #6b7280;">Loading payment history...</td>
                 </tr>
               </tbody>
             </table>
-          </div>
-
-          <div style="margin-top: 14px;">
-            <button type="button" class="btn-outline-sm" id="btn-view-more-invoices">View more</button>
           </div>
         </section>
 
@@ -1253,7 +1230,7 @@
           <a class="billing-toc-link" href="#sec-projects">Projects Breakdown</a>
           <a class="billing-toc-link" href="#sec-unbilled">Unbilled Charges</a>
           <a class="billing-toc-link" href="#sec-credit">Credit Balance</a>
-          <a class="billing-toc-link" href="#sec-invoices">Invoice History</a>
+          <a class="billing-toc-link" href="#sec-invoices">Payment History</a>
         </nav>
       </aside>
     </div>

@@ -147,17 +147,6 @@ billingForm?.addEventListener("submit", (e) => {
   showToast("success", "Billing details saved.");
 });
 
-// Download invoice receipts
-document.querySelectorAll(".invoice-dl-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    showToast("success", "Official receipt downloaded.");
-  });
-});
-
-document.getElementById("btn-view-more-invoices")?.addEventListener("click", () => {
-  showToast("info", "All previous invoices are up to date.");
-});
-
 // Promo code application
 document.getElementById("btn-apply-promo")?.addEventListener("click", () => {
   const input = document.getElementById("promo-input");
@@ -204,6 +193,82 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+
+function formatPaymentStatus(status) {
+  const normalized = String(status || "").trim().toLowerCase();
+  const knownStatuses = {
+    succeeded: { label: "Paid", className: "badge-paid" },
+    pending: { label: "Pending", className: "badge-payment-neutral" },
+    failed: { label: "Failed", className: "badge-payment-failed" },
+    cancelled: { label: "Cancelled", className: "badge-payment-neutral" },
+    canceled: { label: "Cancelled", className: "badge-payment-neutral" },
+    refunded: { label: "Refunded", className: "badge-payment-neutral" },
+  };
+  if (knownStatuses[normalized]) return knownStatuses[normalized];
+  if (!normalized) return { label: "Status unavailable", className: "badge-payment-neutral" };
+  return {
+    label: normalized.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    className: "badge-payment-neutral",
+  };
+}
+
+function formatPaymentResolvedAt(value) {
+  if (typeof value !== "string" || !value.trim()) return "Not resolved";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "Date unavailable";
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+async function loadBillingHistory() {
+  const tbody = document.getElementById("invoices-tbody");
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="2" style="text-align:center;padding:24px;color:#6b7280;">Loading payment history...</td></tr>';
+
+  try {
+    const response = await authenticatedFetch("/api/account/payments");
+    const payments = response.data?.payments;
+    if (!Array.isArray(payments)) {
+      throw new Error("The payment history response was invalid.");
+    }
+    if (!payments.length) {
+      tbody.innerHTML = '<tr><td colspan="2" style="text-align:center;padding:24px;color:#6b7280;">No payment records found.</td></tr>';
+      return;
+    }
+
+    tbody.replaceChildren();
+    for (const payment of payments) {
+      const row = document.createElement("tr");
+      const resolvedCell = document.createElement("td");
+      resolvedCell.textContent = formatPaymentResolvedAt(payment.resolved_at);
+      const statusCell = document.createElement("td");
+      const status = formatPaymentStatus(payment.status);
+      const badge = document.createElement("span");
+      badge.className = status.className;
+      badge.textContent = status.label;
+      statusCell.append(badge);
+      row.append(resolvedCell, statusCell);
+      tbody.append(row);
+    }
+  } catch (error) {
+    console.error("Could not load billing history:", error);
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="2" style="text-align:center;padding:24px;color:#dc2626;">
+          <span>Could not load payment history.</span>
+          <button type="button" class="btn-outline-sm" id="btn-retry-payment-history" style="margin-left:8px;">Retry</button>
+        </td>
+      </tr>
+    `;
+    document.getElementById("btn-retry-payment-history")?.addEventListener("click", () => {
+      void loadBillingHistory();
+    });
+  }
+}
+
+void loadBillingHistory();
 
 async function loadBillingProjects() {
   const tbody = document.getElementById("projects-billing-tbody");

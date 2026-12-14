@@ -6,6 +6,38 @@ import { shouldShowFreePlanBanner } from "../utils/freePlanBannerEligibility.js"
 
 const router = Router();
 
+export async function loadUserPaymentHistory(userId, database = supabase) {
+  const { data, error } = await database
+    .from("payments")
+    .select("status, resolved_at")
+    .eq("user_id", userId)
+    .order("resolved_at", { ascending: false, nullsFirst: false })
+    .limit(50);
+
+  if (error) throw error;
+  if (!Array.isArray(data)) {
+    throw new Error("Supabase returned an invalid payment history result.");
+  }
+  return data.map((payment) => ({
+    status: payment.status,
+    resolved_at: payment.resolved_at,
+  }));
+}
+
+router.get("/payments", authMiddleware, async (req, res) => {
+  try {
+    const payments = await loadUserPaymentHistory(req.user.id);
+    return res.status(200).json({ success: true, data: { payments } });
+  } catch (error) {
+    console.error("[BILLING PAYMENT HISTORY] Could not load payment history:", error);
+    return res.status(500).json({
+      success: false,
+      code: "BILLING_HISTORY_UNAVAILABLE",
+      message: "Could not load your payment history.",
+    });
+  }
+});
+
 /* The one place the frontend learns the effective plan. Expiry is checked here, not trusted from a stored word. */
 router.get("/", authMiddleware, async (req, res) => {
   const { data, error } = await supabase
