@@ -42,6 +42,30 @@ test("sanitizing a complete email document preserves its doctype and html root",
   assert.match(html, /<body><p>Hello<\/p><\/body><\/html>$/);
 });
 
+test("email cleaning preserves safe responsive CSS and removes unsafe CSS", () => {
+  const html = cleanEmailHtml(`
+    <style>
+      @import url("https://example.com/unsafe.css");
+      .mobile-stack { display: block; width: 100%; background-image: url("https://example.com/image.png"); }
+      @media screen and (max-width: 600px) {
+        .mobile-stack { padding: 12px; }
+      }
+      @media (max-width: 600px) {
+        .unsafe { behavior: url("bad"); }
+      }
+    </style>
+    <table class="mobile-stack"><tr><td>Hello</td></tr></table>
+  `);
+
+  assert.match(html, /<style>/);
+  assert.match(html, /@media screen and \(max-width: 600px\)/);
+  assert.match(html, /\.mobile-stack\s*\{\s*display:\s*block;\s*width:\s*100%;/);
+  assert.match(html, /padding:\s*12px/);
+  assert.match(html, /class="mobile-stack"/);
+  assert.doesNotMatch(html, /@import|url\(|background-image|behavior/i);
+  assert.match(cleanEmailHtml(html), /@media screen and \(max-width: 600px\)/);
+});
+
 test("template context keeps only image paths and available data variables", () => {
   assert.deepEqual(validateTemplateContext({
     selectedAssetPaths: ["images/hero.png"],
@@ -136,6 +160,9 @@ test("Gemini receives the brief and selected resources in its generation request
     assert.match(generationRequest.config.systemInstruction, /restricted arithmetic grammar only/);
     assert.match(generationRequest.config.systemInstruction, /Do not mention the editor or hosting platform/i);
     assert.match(generationRequest.config.systemInstruction, /Return only a clean HTML fragment/i);
+    assert.match(generationRequest.config.systemInstruction, /Design qualities of Render.*YouTube.*Beehiiv/i);
+    assert.match(generationRequest.config.systemInstruction, /A style block is allowed only for responsive progressive enhancement/i);
+    assert.match(generationRequest.config.systemInstruction, /Do not use em dashes in recipient-facing copy/i);
     assert.doesNotMatch(generationRequest.config.systemInstruction, /Bzade|Boundless/i);
   } finally {
     ENV.GEMINI_API_KEY = originalApiKey;

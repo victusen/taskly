@@ -31,6 +31,7 @@
     "luxon": "^3.7.2",
     "nodemailer": "^10.2.1",
     "parse5": "^8.1.1",
+    "postcss": "^8.5.35",
     "sanitize-html": "^2.18.0"
   },
   "devDependencies": {
