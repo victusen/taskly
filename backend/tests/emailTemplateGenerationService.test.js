@@ -66,6 +66,17 @@ test("email cleaning preserves safe responsive CSS and removes unsafe CSS", () =
   assert.match(cleanEmailHtml(html), /@media screen and \(max-width: 600px\)/);
 });
 
+test("email cleaning preserves simple inline SVG icons and removes unsafe SVG content", () => {
+  const html = cleanEmailHtml(
+    '<p>Welcome <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 2 3 21h18Z" fill="none" stroke="currentColor" stroke-width="2" onclick="alert(1)"/><script>alert(1)</script><foreignObject><p>unsafe</p></foreignObject></svg></p>',
+  );
+
+  assert.match(html, /<svg[^>]*viewbox="0 0 24 24"/);
+  assert.match(html, /<path[^>]*d="M12 2 3 21h18Z"/);
+  assert.match(html, /stroke-width="2"/);
+  assert.doesNotMatch(html, /onclick|script|foreignObject|unsafe/i);
+});
+
 test("template context keeps only image paths and available data variables", () => {
   assert.deepEqual(validateTemplateContext({
     selectedAssetPaths: ["images/hero.png"],
@@ -163,6 +174,8 @@ test("Gemini receives the brief and selected resources in its generation request
     assert.match(generationRequest.config.systemInstruction, /Design qualities of Render.*YouTube.*Beehiiv/i);
     assert.match(generationRequest.config.systemInstruction, /A style block is allowed only for responsive progressive enhancement/i);
     assert.match(generationRequest.config.systemInstruction, /Do not use em dashes in recipient-facing copy/i);
+    assert.match(generationRequest.config.systemInstruction, /svg, g, path, circle, rect, line, polyline, polygon/);
+    assert.match(generationRequest.config.systemInstruction, /Inline SVG icons are allowed/i);
     assert.doesNotMatch(generationRequest.config.systemInstruction, /Bzade|Boundless/i);
   } finally {
     ENV.GEMINI_API_KEY = originalApiKey;

@@ -10,6 +10,72 @@ const SNIPPETS = {
 };
 
 const ALTERNATIVE_TEMPLATE_PROMPT = "Create a fresh, distinct variation of the existing email template. Preserve its purpose, audience, required spreadsheet variables, selected image assets, and approved links, but change the wording and presentation enough to make it a genuine alternative.";
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const SVG_ELEMENTS = new Set(["svg", "g", "path", "circle", "rect", "line", "polyline", "polygon"]);
+const SVG_ATTRIBUTES = {
+  svg: new Set(["viewbox", "width", "height", "xmlns", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "aria-hidden", "aria-label", "role", "focusable", "class"]),
+  g: new Set(["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "transform"]),
+  path: new Set(["d", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "clip-rule", "transform"]),
+  circle: new Set(["cx", "cy", "r", "fill", "stroke", "stroke-width", "transform"]),
+  rect: new Set(["x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width", "transform"]),
+  line: new Set(["x1", "y1", "x2", "y2", "stroke", "stroke-width", "stroke-linecap", "transform"]),
+  polyline: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "transform"]),
+  polygon: new Set(["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "transform"]),
+};
+
+function isSafeSvgAttribute(name, value) {
+  if (name === "xmlns") return value === SVG_NAMESPACE;
+  if (name === "aria-hidden" || name === "focusable") return /^(true|false)$/i.test(value);
+  if (name === "role") return /^(img|presentation)$/i.test(value);
+  if (name === "aria-label") return value.length <= 120 && !/[<>&]/.test(value);
+  if (name === "class") return /^[a-zA-Z_][\w-]*(?:\s+[a-zA-Z_][\w-]*)*$/.test(value);
+  if (name === "fill" || name === "stroke") {
+    return /^(none|currentcolor|transparent|#[\da-f]{3,8}|[a-z]{1,20}|rgba?\([\d.,%\s]+\))$/i.test(value);
+  }
+  if (name === "stroke-linecap") return /^(butt|round|square)$/i.test(value);
+  if (name === "stroke-linejoin") return /^(miter|round|bevel)$/i.test(value);
+  if (name === "fill-rule" || name === "clip-rule") return /^(nonzero|evenodd)$/i.test(value);
+  if (name === "viewbox") return /^-?[\d.e+]+\s+-?[\d.e+]+\s+[\d.e+]+\s+[\d.e+]+$/i.test(value);
+  if (name === "d") return /^[MmZzLlHhVvCcSsQqTtAa0-9eE,.\s+-]+$/.test(value);
+  if (name === "points") return /^[0-9eE,.\s+-]+$/.test(value);
+  if (name === "transform") return /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([0-9eE,.\s+-]+\)\s*)+$/i.test(value);
+  return /^-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:px|%)?$/i.test(value);
+}
+
+function sanitizeSvgFile(file) {
+  return file.text().then((source) => {
+    const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
+    if (parsed.doctype || parsed.querySelector("parsererror") || parsed.documentElement.localName.toLowerCase() !== "svg") {
+      throw new Error("This is not a valid SVG icon.");
+    }
+
+    let hasShape = false;
+    const copySafeNode = (node) => {
+      const tagName = node.localName?.toLowerCase();
+      if (!SVG_ELEMENTS.has(tagName)) return null;
+      const cleanNode = document.createElementNS(SVG_NAMESPACE, tagName);
+      for (const attribute of node.attributes || []) {
+        const name = attribute.name === "viewBox" ? "viewbox" : attribute.name.toLowerCase();
+        const value = attribute.value.trim();
+        if (SVG_ATTRIBUTES[tagName].has(name) && isSafeSvgAttribute(name, value)) {
+          cleanNode.setAttribute(name === "viewbox" ? "viewBox" : name, value);
+        }
+      }
+      if (tagName !== "svg" && tagName !== "g") hasShape = true;
+      for (const child of node.children || []) {
+        const safeChild = copySafeNode(child);
+        if (safeChild) cleanNode.append(safeChild);
+      }
+      return cleanNode;
+    };
+
+    const cleanSvg = copySafeNode(parsed.documentElement);
+    if (!cleanSvg || !hasShape) {
+      throw new Error("This SVG has no supported vector shapes. Try a simple SVG icon.");
+    }
+    return new XMLSerializer().serializeToString(cleanSvg);
+  });
+}
 
 export function getNextTemplateVariableName(template) {
   let index = 1;
@@ -64,6 +130,8 @@ export function initEmailComposerEditor({
 
   const assets = [];
   const allowedImageTypes = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+  const maxAssetSize = 5 * 1024 * 1024;
+  const isSvgFile = (file) => file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
 
   function makeRelativePath(file) {
     const token = globalThis.crypto.randomUUID();
@@ -174,15 +242,27 @@ export function initEmailComposerEditor({
     }
   }
 
-  function addFiles(files) {
+  async function addFiles(files) {
     if (!files.length) return;
     const errors = [];
     for (const file of files) {
-      if (!allowedImageTypes.has(file.type)) {
-        errors.push(`${file.name}: choose a PNG, JPEG, GIF, or WebP image.`);
+      if (isSvgFile(file)) {
+        if (file.size > maxAssetSize) {
+          errors.push(`${file.name}: SVG icons must be 5 MB or smaller.`);
+          continue;
+        }
+        try {
+          insertAtCursor(await sanitizeSvgFile(file));
+        } catch (error) {
+          errors.push(`${file.name}: ${error.message || "Could not add this SVG icon."}`);
+        }
         continue;
       }
-      if (file.size > 5 * 1024 * 1024) {
+      if (!allowedImageTypes.has(file.type)) {
+        errors.push(`${file.name}: choose a PNG, JPEG, GIF, WebP image, or SVG icon.`);
+        continue;
+      }
+      if (file.size > maxAssetSize) {
         errors.push(`${file.name}: images must be 5 MB or smaller.`);
         continue;
       }

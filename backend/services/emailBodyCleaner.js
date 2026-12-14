@@ -107,16 +107,32 @@ function extractSafeStyleBlocks(source) {
   return { sanitizedSource, styles };
 }
 
+function removeEmbeddedSvgHtml(source) {
+  return source.replace(
+    /<foreignobject\b[^>]*>[\s\S]*?(?:<\/foreignobject\s*>|$)/gi,
+    "",
+  );
+}
+
 const OPTIONS = {
   allowedTags: [
     "html", "body", "div", "span", "p", "br", "hr", "center",
     "h1", "h2", "h3", "h4", "strong", "b", "em", "i", "u",
     "ul", "ol", "li", "a", "img",
     "table", "thead", "tbody", "tr", "td", "th",
+    "svg", "g", "path", "circle", "rect", "line", "polyline", "polygon",
   ],
   allowedAttributes: {
     a: ["href", "target", "rel", "style"],
     img: ["src", "alt", "width", "height", "style"],
+    svg: ["viewbox", "width", "height", "xmlns", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "aria-hidden", "aria-label", "role", "focusable", "style"],
+    g: ["fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "transform"],
+    path: ["d", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "clip-rule", "transform"],
+    circle: ["cx", "cy", "r", "fill", "stroke", "stroke-width", "transform"],
+    rect: ["x", "y", "width", "height", "rx", "ry", "fill", "stroke", "stroke-width", "transform"],
+    line: ["x1", "y1", "x2", "y2", "stroke", "stroke-width", "stroke-linecap", "transform"],
+    polyline: ["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "transform"],
+    polygon: ["points", "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "transform"],
     "*": ["style", "class", "align", "valign", "width", "height", "bgcolor", "border", "cellpadding", "cellspacing"],
   },
   allowedSchemes: ["http", "https", "mailto"],
@@ -136,7 +152,7 @@ const OPTIONS = {
 export function cleanEmailHtml(raw) {
   const source = String(raw ?? "").trim();
   const isFullHtmlDocument = /^<!doctype\s+html\s*>\s*<html(?:\s|>)/i.test(source);
-  const { sanitizedSource, styles } = extractSafeStyleBlocks(source);
+  const { sanitizedSource, styles } = extractSafeStyleBlocks(removeEmbeddedSvgHtml(source));
   let cleaned = sanitizeHtml(sanitizedSource, OPTIONS).trim();
   for (const [placeholder, styleBlock] of styles) {
     cleaned = cleaned.replace(placeholder, styleBlock);
