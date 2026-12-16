@@ -18,5 +18,8 @@ const createInvitationLimit = rateLimit({
 });
 
 router.post("/", authMiddleware, createInvitationLimit, invitationController.create);
+router.post("/accept", authMiddleware, invitationController.accept);
+router.get("/projects/:projectId/members", authMiddleware, invitationController.listMembers);
+router.delete("/projects/:projectId/members/:membershipId", authMiddleware, invitationController.removeMember);
 
 export default router;

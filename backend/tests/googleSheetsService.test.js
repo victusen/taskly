@@ -8,6 +8,7 @@ const {
   GoogleSheetsAccessError,
   MAX_SHEET_RECIPIENTS,
   createSpreadsheetWithHeaders,
+  listAvailableSpreadsheets,
   normalizeGoogleSheetsError,
   readSpreadsheetRecipients,
 } = await import("../services/googleSheetsService.js");
@@ -74,6 +75,49 @@ test("new spreadsheets create a Recipients tab and write template headers as raw
   assert.equal(requests[0].request.requestBody.sheets[0].properties.gridProperties.columnCount, 30);
   assert.deepEqual(requests[1].request.requestBody.values, [headers.map((header) => header.trim())]);
   assert.equal(requests[1].request.valueInputOption, "RAW");
+});
+
+test("available spreadsheet listing searches names and preserves Drive pagination", async () => {
+  let request;
+  const result = await listAvailableSpreadsheets({
+    files: {
+      list: async (options) => {
+        request = options;
+        return {
+          data: {
+            files: [{
+              id: "sheet-1",
+              name: "Client's report",
+              modifiedTime: "2026-12-15T10:00:00.000Z",
+              webViewLink: "https://docs.google.com/spreadsheets/d/sheet-1/edit",
+            }],
+            nextPageToken: "page-2",
+          },
+        };
+      },
+    },
+  }, { search: "Client's", pageToken: "page-1" });
+
+  assert.equal(request.q, "mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false and name contains 'Client\\'s'");
+  assert.equal(request.pageToken, "page-1");
+  assert.equal(request.pageSize, 50);
+  assert.equal(request.supportsAllDrives, true);
+  assert.deepEqual(result, {
+    files: [{
+      id: "sheet-1",
+      name: "Client's report",
+      modifiedTime: "2026-12-15T10:00:00.000Z",
+      url: "https://docs.google.com/spreadsheets/d/sheet-1/edit",
+    }],
+    nextPageToken: "page-2",
+  });
+});
+
+test("available spreadsheet listing rejects incomplete Drive responses", async () => {
+  await assert.rejects(
+    listAvailableSpreadsheets({ files: { list: async () => ({ data: { files: [{ name: "Missing ID" }] } }) } }),
+    (error) => error.code === "GOOGLE_SHEETS_LIST_INVALID",
+  );
 });
 
 test("spreadsheet rows map selected columns and preserve original row numbers", async () => {

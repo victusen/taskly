@@ -117,7 +117,10 @@ export async function upsertGoogleSheetsDatabase({
   account,
   tokens,
 }) {
-  await assertProjectAccess(userId, projectId, { allowedStatuses: ["active", "paused"] });
+  await assertProjectAccess(userId, projectId, {
+    allowedStatuses: ["active", "paused"],
+    allowedRoles: ["owner", "admin"],
+  });
   if (!account?.id || !account.email) {
     throw new ScheduleDatabaseError(502, "GOOGLE_ACCOUNT_UNAVAILABLE", "Google did not return the account identity.");
   }
@@ -239,6 +242,10 @@ export async function markGoogleSheetsUsed(connection) {
 }
 
 export async function disconnectProjectScheduleDatabase(userId, projectId, connectionId) {
+  await assertProjectAccess(userId, projectId, {
+    allowedStatuses: ["active", "paused"],
+    allowedRoles: ["owner", "admin"],
+  });
   const connection = await getProjectScheduleDatabase(userId, projectId, connectionId, { allowInactive: true });
   const { data: activeSchedules, error: schedulesError } = await supabase
     .from("schedules")

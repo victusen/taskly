@@ -284,8 +284,7 @@ export function initInviteModal(options = {}) {
           <div class="invite-field-row">
             <label class="invite-label" for="invite-role-select">Role & permissions</label>
             <select class="invite-select" id="invite-role-select">
-              <option value="owner">Owner</option>
-              <option value="admin">Admin (Full project and settings management)</option>
+              <option value="admin">Admin (Manage schedules, connections & invitations)</option>
               <option value="editor" selected>Editor (Create, edit & dispatch schedules)</option>
               <option value="viewer">Viewer (Read-only status & report views)</option>
             </select>
@@ -376,11 +375,14 @@ export function initInviteModal(options = {}) {
       try {
         const projects = await loadProjects();
         projectSelect.replaceChildren(new Option("Choose a project...", ""));
-        if (!projects || projects.length === 0) {
+        const manageableProjects = (projects || []).filter((project) =>
+          !project.access_role || ["owner", "admin"].includes(project.access_role),
+        );
+        if (manageableProjects.length === 0) {
           projectSelect.replaceChildren(new Option("No projects available", ""));
           return;
         }
-        for (const p of projects) {
+        for (const p of manageableProjects) {
           const opt = document.createElement("option");
           opt.value = p.id;
           opt.textContent = p.project_name || "Project";
@@ -400,8 +402,19 @@ export function initInviteModal(options = {}) {
   }
 
   // Open & Close Handlers
-  function openDrawer() {
-    if (activeScope === "project") void populateProjects();
+  function openDrawer({ projectId = null } = {}) {
+    if (projectId) {
+      activeScope = "project";
+      if (scopeSelect) scopeSelect.value = "project";
+      updateScope();
+    }
+    if (activeScope === "project") {
+      void populateProjects().then(() => {
+        if (projectId && [...projectSelect.options].some((option) => option.value === projectId)) {
+          projectSelect.value = projectId;
+        }
+      });
+    }
     overlay.classList.add("open");
     document.body.style.overflow = "hidden";
     if (!window.matchMedia("(max-width: 767px)").matches) {
@@ -484,13 +497,23 @@ export function initInviteModal(options = {}) {
         project_id: activeScope === "project" ? projectSelect.value : null,
         personal_note: personalNote,
       });
-      if (!Number.isInteger(response.data?.created) || response.data.created !== normalizedEmails.length) {
+      const created = response.data?.created;
+      const failedEmails = response.data?.failed_emails;
+      if (!Number.isInteger(created) || !Array.isArray(failedEmails) ||
+        created + failedEmails.length !== normalizedEmails.length) {
         throw new Error("The invitation service returned an unexpected response.");
       }
-      closeDrawer();
-      emailsInput.value = "";
-      if (noteInput) noteInput.value = "";
-      showToast("info", "Invites saved, but team access is not wired up yet. You can manage schedules personally for now.");
+      if (created) {
+        showToast("success", `${created} invitation email${created === 1 ? "" : "s"} sent.`);
+      }
+      if (failedEmails.length) {
+        showToast("error", `Could not send invitations to: ${failedEmails.join(", ")}.`);
+        emailsInput.value = failedEmails.join(", ");
+      } else {
+        closeDrawer();
+        emailsInput.value = "";
+        if (noteInput) noteInput.value = "";
+      }
     } catch (error) {
       showToast("error", error.message || "Could not save the invitations.");
     } finally {

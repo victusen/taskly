@@ -816,7 +816,7 @@
     .sheet-plan-summary-list:empty { display: none; }
     .sheet-picker-overlay { position: fixed; inset: 0; z-index: 4300; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(17,24,39,.52); }
     .sheet-picker-overlay.open { display: flex; }
-    .sheet-picker-card { width: min(480px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 32px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; box-shadow: 0 20px 55px rgba(0,0,0,.2); }
+    .sheet-picker-card { width: min(900px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 32px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; box-shadow: 0 20px 55px rgba(0,0,0,.2); }
     .sheet-picker-header, .sheet-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; }
     .sheet-picker-header { border-bottom: 1px solid #e5e7eb; }
     .sheet-picker-footer { border-top: 1px solid #e5e7eb; justify-content: flex-end; }
@@ -828,6 +828,15 @@
     .sheet-picker-field input:focus, .sheet-picker-field select:focus { outline: 2px solid #15803d; outline-offset: 1px; border-color: #15803d; }
     .sheet-picker-message { margin: 0; color: #6b7280; font-size: 12px; line-height: 1.5; }
     .sheet-picker-message[data-error="true"] { color: #b91c1c; }
+    .sheet-picker-files-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .sheet-picker-file-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 7px; min-width: 0; min-height: 112px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 9px; background: #fff; color: #111827; text-align: left; cursor: pointer; }
+    .sheet-picker-file-card:hover, .sheet-picker-file-card:focus-visible { border-color: #86c99b; outline: 2px solid #bbf7d0; outline-offset: 1px; }
+    .sheet-picker-file-card[aria-pressed="true"] { border-color: #15803d; background: #f0fdf4; box-shadow: inset 0 0 0 1px #15803d; }
+    .sheet-picker-file-icon { display: grid; width: 32px; height: 36px; place-items: center; border: 1px solid #bbf7d0; border-radius: 6px; background: #f0fdf4; color: #15803d; font-size: 14px; font-weight: 800; }
+    .sheet-picker-file-name { min-width: 0; color: #111827; font-size: 13px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+    .sheet-picker-file-date { color: #6b7280; font-size: 11px; line-height: 1.35; }
+    .sheet-picker-load-more { justify-self: center; }
+    .sheet-picker-file-select { display: none; }
     .sheet-picker-column-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .sheet-picker-variable-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: end; }
     .sheet-picker-variable-list { display: grid; gap: 8px; }
@@ -852,6 +861,12 @@
     .col-empty-third a:hover { color: #1d4ed8; }
     .sheet-picker-open-file { color: #166534; font-size: 12px; font-weight: 600; text-decoration: underline; }
     .sheet-picker-confirm:disabled { opacity: .5; cursor: not-allowed; }
+    @media (min-width: 520px) {
+      .sheet-picker-files-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (min-width: 860px) {
+      .sheet-picker-files-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
     @media (max-width: 600px) {
       .sheet-picker-overlay { padding: 0; }
       .sheet-picker-card { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; }
@@ -1489,16 +1504,16 @@
           
           <button id="add-schedule">
             <span style="font-size: 20px; color: black; margin-right: 10px; line-height: 1;">+</span>
-            <p style="font-size: 15px;">Add a new task</p>
+            <p style="font-size: 15px;">Add a new schedule</p>
           </button>
         </div>
       </div>
 
-      <!-- Column 2: Tasks List & Toggles -->
+      <!-- Column 2: Schedules List & Toggles -->
       <div class="col-tasks-area">
         <div class="task-toggle">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
-            <h2 style="font-size: 22px;">Tasks</h2>
+            <h2 style="font-size: 22px;">Schedules</h2>
             <div style="display: flex; align-items: center; gap: 10px;">
               <div id="channel-switcher" class="channel-switcher" style="display: none; align-items: center; background: #f3f4f6; padding: 3px; border-radius: 8px; border: 1px solid #e5e7eb;">
                 <button type="button" class="channel-pill active" data-channel="emails" style="padding: 4px 12px; font-size: 13px; font-weight: 600; border: none; border-radius: 6px; background: #ffffff; color: #111827; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.08); transition: all 0.15s ease;">Emails</button>
@@ -1711,7 +1726,7 @@
             </section>
           </div>
 
-          <!-- Tasks appear here -->
+          <!-- Schedules appear here -->
           <div class="task-list" id="task-list">
             <!-- Red donut loader -->
             <div class="task-loader" id="task-loader" style="min-height: 220px; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
@@ -1735,10 +1750,10 @@
                 <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
               <h3>No results found</h3>
-              <p>There are no jobs or tasks available matching your filter at the moment.</p>
+              <p>There are no schedules matching your filter at the moment.</p>
               <button type="button" class="schedule-empty-action" id="empty-add-schedule">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                Add a new task
+                Add a new schedule
               </button>
             </div>
 
@@ -1774,7 +1789,7 @@
             <div class="task-list-footer" id="task-list-footer" hidden>
               <button type="button" class="schedule-footer-add" id="footer-add-schedule">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-                Add a new task
+                Add a new schedule
               </button>
               <div class="task-pagination" id="task-pagination" aria-label="Schedule pages"></div>
             </div>
@@ -1789,7 +1804,7 @@
     </div>
   </div>
 
-  <!-- Add new task overlay -->
+  <!-- Add new schedule overlay -->
 
   <div class="sheet-picker-overlay" id="sheet-picker-overlay" aria-hidden="true">
     <section class="sheet-picker-card" role="dialog" aria-modal="true" aria-labelledby="sheet-picker-title">
@@ -1813,14 +1828,20 @@
             <button type="button" class="sheet-picker-secondary" id="sheet-picker-disconnect" disabled>Disconnect</button>
           </div>
         </div>
-        <p class="sheet-picker-message" id="sheet-picker-message" role="status">Loading spreadsheets...</p>
+        <p class="sheet-picker-message" id="sheet-picker-message" role="status">Select a Google Sheets account to show available files.</p>
         <div class="sheet-picker-field">
-          <span>Choose a spreadsheet</span>
+          <label class="sheet-picker-field" for="sheet-picker-search">Search spreadsheet names
+            <input id="sheet-picker-search" type="search" placeholder="Search spreadsheets" autocomplete="off">
+          </label>
+          <p class="sheet-picker-message">Files available to this connection appear here. Add an existing spreadsheet if it is not listed.</p>
+          <div class="sheet-picker-files-grid" id="sheet-picker-files-grid" role="group" aria-label="Available spreadsheets"></div>
+          <p class="sheet-picker-message" id="sheet-picker-files-message" role="status" aria-live="polite">Loading spreadsheets...</p>
+          <button type="button" class="sheet-picker-secondary sheet-picker-load-more" id="sheet-picker-load-more" hidden>Load more</button>
           <div class="sheet-picker-browse-actions">
-            <button type="button" class="sheet-picker-secondary" id="sheet-picker-browse" disabled>Browse with Google Picker</button>
+            <button type="button" class="sheet-picker-secondary" id="sheet-picker-browse" disabled>Add existing spreadsheet</button>
             <button type="button" class="sheet-picker-secondary" id="sheet-picker-create" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Create new spreadsheet</button>
           </div>
-          <select id="sheet-picker-file" aria-label="Selected spreadsheet" disabled><option value="">No spreadsheet selected</option></select>
+          <select class="sheet-picker-file-select" id="sheet-picker-file" aria-label="Selected spreadsheet" disabled hidden><option value="">No spreadsheet selected</option></select>
           <a class="sheet-picker-open-file" id="sheet-picker-open-file" href="#" target="_blank" rel="noopener" hidden>Open spreadsheet to add recipients</a>
         </div>
         <label class="sheet-picker-field">
@@ -2367,7 +2388,7 @@ import {
         dateInput.value = ymd(new Date(Date.now() + 86400000));
       }
     }
-    setHeading("Create similar schedule", "Create a new task", "Review the details and create a new schedule based on this completed one.");
+    setHeading("Create similar schedule", "Create a new schedule", "Review the details and create a new schedule based on this completed one.");
     clearError();
     openEditor();
     window.bzComposer.refreshSender?.();
@@ -2513,7 +2534,7 @@ import {
     const issues = [];
 
     if (nameInput && !name) {
-      issues.push({ field: "name", message: "Give this task a schedule name." });
+      issues.push({ field: "name", message: "Give this schedule a name." });
     } else if (name.length > 120) {
       issues.push({ field: "name", message: "Schedule names must be 120 characters or fewer." });
     }

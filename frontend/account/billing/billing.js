@@ -222,6 +222,22 @@ function formatPaymentResolvedAt(value) {
   }).format(date);
 }
 
+function formatPaymentDate(payment) {
+  const isPending = String(payment.status || "").trim().toLowerCase() === "pending";
+  if (isPending) {
+    const value = payment.created_at;
+    if (typeof value !== "string" || !value.trim()) return "Date unavailable";
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "Date unavailable";
+    return new Intl.DateTimeFormat(undefined, {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+    }).format(date);
+  }
+  return formatPaymentResolvedAt(payment.resolved_at);
+}
+
 async function loadBillingHistory() {
   const tbody = document.getElementById("invoices-tbody");
   if (!tbody) return;
@@ -242,7 +258,7 @@ async function loadBillingHistory() {
     for (const payment of payments) {
       const row = document.createElement("tr");
       const resolvedCell = document.createElement("td");
-      resolvedCell.textContent = formatPaymentResolvedAt(payment.resolved_at);
+      resolvedCell.textContent = formatPaymentDate(payment);
       const statusCell = document.createElement("td");
       const status = formatPaymentStatus(payment.status);
       const badge = document.createElement("span");

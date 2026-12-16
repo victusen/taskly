@@ -6,6 +6,7 @@ import {
   getSpreadsheetColumns,
   isSheetRow,
   isSpreadsheetId,
+  listAvailableSpreadsheets,
   normalizeGoogleSheetsError,
 } from "../services/googleSheetsService.js";
 import {
@@ -13,8 +14,19 @@ import {
   getProjectScheduleDatabase,
   listProjectScheduleDatabases,
 } from "../services/scheduleDatabaseService.js";
+import {
+  assertProjectAccess,
+  ProjectAccessError,
+} from "../services/projectAccessService.js";
 
 function sendError(res, error) {
+  if (error instanceof ProjectAccessError) {
+    return res.status(error.status).json({
+      success: false,
+      code: error.code,
+      message: error.message,
+    });
+  }
   error = normalizeGoogleSheetsError(error);
   if (error.status) {
     return res.status(error.status).json({
@@ -47,6 +59,10 @@ export async function listProjectScheduleDatabaseConnections(req, res) {
     if (typeof projectId !== "string") {
       return res.status(400).json({ success: false, message: "A valid project is required." });
     }
+    await assertProjectAccess(req.user.id, projectId, {
+      allowedStatuses: ["active", "paused"],
+      allowedRoles: ["owner", "admin", "editor"],
+    });
 
     return res.status(200).json({
       success: true,
@@ -63,6 +79,10 @@ export async function getGoogleSheetsPickerConfig(req, res) {
     if (typeof projectId !== "string") {
       return res.status(400).json({ success: false, message: "A valid project is required." });
     }
+    await assertProjectAccess(req.user.id, projectId, {
+      allowedStatuses: ["active", "paused"],
+      allowedRoles: ["owner", "admin", "editor"],
+    });
 
     const apiKey = process.env.GOOGLE_PICKER_API_KEY;
     const appId = process.env.GOOGLE_CLOUD_PROJECT_NUMBER;
@@ -90,6 +110,39 @@ export async function getGoogleSheetsPickerConfig(req, res) {
       success: true,
       data: { apiKey, appId: String(appId), accessToken },
     });
+  } catch (error) {
+    return sendError(res, error);
+  }
+}
+
+export async function listGoogleSheetsFiles(req, res) {
+  try {
+    const projectId = req.query.project_id;
+    const search = req.query.search ?? "";
+    const pageToken = req.query.page_token ?? null;
+    if (
+      typeof projectId !== "string" ||
+      typeof search !== "string" ||
+      search.length > 200 ||
+      (pageToken !== null && (typeof pageToken !== "string" || pageToken.length > 4096))
+    ) {
+      return res.status(400).json({ success: false, message: "Invalid spreadsheet list filters." });
+    }
+    await assertProjectAccess(req.user.id, projectId, {
+      allowedStatuses: ["active", "paused"],
+      allowedRoles: ["owner", "admin", "editor"],
+    });
+
+    const connection = await getProjectScheduleDatabase(
+      req.user.id,
+      projectId,
+      getConnectionId(req),
+    );
+    const auth = await getGoogleSheetsClient(connection);
+    const driveApi = google.drive({ version: "v3", auth });
+    const data = await listAvailableSpreadsheets(driveApi, { search, pageToken });
+
+    return res.status(200).json({ success: true, data });
   } catch (error) {
     return sendError(res, error);
   }
@@ -131,6 +184,10 @@ export async function createGoogleSheetsSpreadsheet(req, res) {
       });
     }
 
+    await assertProjectAccess(req.user.id, projectId, {
+      allowedStatuses: ["active", "paused"],
+      allowedRoles: ["owner", "admin"],
+    });
     const connection = await getProjectScheduleDatabase(req.user.id, projectId, connectionId);
     const auth = await getGoogleSheetsClient(connection);
     const sheetsApi = google.sheets({ version: "v4", auth });
@@ -168,6 +225,10 @@ export async function listSpreadsheetSheets(req, res) {
     if (typeof projectId !== "string" || !isSpreadsheetId(spreadsheetId)) {
       return res.status(400).json({ success: false, message: "A valid project and spreadsheet are required." });
     }
+    await assertProjectAccess(req.user.id, projectId, {
+      allowedStatuses: ["active", "paused"],
+      allowedRoles: ["owner", "admin", "editor"],
+    });
 
     const connection = await getProjectScheduleDatabase(req.user.id, projectId, getConnectionId(req));
     const auth = await getGoogleSheetsClient(connection);
@@ -204,6 +265,10 @@ export async function listSpreadsheetColumns(req, res) {
     ) {
       return res.status(400).json({ success: false, message: "Choose a valid project, spreadsheet, sheet, and header row." });
     }
+    await assertProjectAccess(req.user.id, projectId, {
+      allowedStatuses: ["active", "paused"],
+      allowedRoles: ["owner", "admin", "editor"],
+    });
 
     const connection = await getProjectScheduleDatabase(req.user.id, projectId, getConnectionId(req));
     const auth = await getGoogleSheetsClient(connection);

@@ -37,9 +37,35 @@ test("logs authenticated API action context without query strings or request bod
     connection_id: null,
     spreadsheet_id: null,
     connected_account_email: null,
+    invitation_id: null,
+    invitation_ids: null,
+    membership_id: null,
     client_ip: "203.0.113.8",
     country: { code: "NG", name: "Nigeria", source: "cf-ipcountry" },
   });
+});
+
+test("logs invitation actions with project and membership IDs without exposing the token", () => {
+  const log = buildApiActionLog({
+    method: "DELETE",
+    path: "/api/invitations/projects/project-123/members/membership-456",
+    requestId: "request-456",
+    auditContext: {
+      action: "project.member.remove",
+      projectId: "project-123",
+      membershipId: "membership-456",
+    },
+    headers: {},
+    params: { projectId: "project-123", membershipId: "membership-456" },
+    body: { token: "secret-invitation-token" },
+    query: {},
+    user: { id: "owner-123", email: "owner@example.com" },
+  }, 200, 4, timestamp);
+
+  assert.equal(log.action, "project.member.remove");
+  assert.equal(log.project_id, "project-123");
+  assert.equal(log.membership_id, "membership-456");
+  assert.doesNotMatch(JSON.stringify(log), /secret-invitation-token/);
 });
 
 test("logs unauthenticated failures and extracts schedule IDs from the request path", () => {

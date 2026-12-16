@@ -9,6 +9,7 @@ import { computeNextRun } from "./scheduleRule.js";
 import { syncSchedule } from "../workers/planDay.js";
 import { runImmediateOccurrence } from "../workers/runSchedule.js";
 import { assertActiveScheduleDatabase } from "./scheduleDatabaseService.js";
+import { assertProjectAccess } from "./projectAccessService.js";
 
 class ServiceError extends Error {
   constructor(status, code, message) {
@@ -55,22 +56,11 @@ async function insertSchedule(value) {
   return data;
 }
 
-/* The project must belong to this user and not be deleted. */
-async function assertProject(userId, projectId) {
-  const { data, error } = await supabase
-    .from("projects")
-    .select("id, status")
-    .eq("id", projectId)
-    .eq("user_id", userId)
-    .in("status", ["active", "paused"])
-    .maybeSingle();
-
-  if (error) throw error;
-
-  if (!data) {
-    throw new ServiceError(404, "NOT_FOUND", "Project not found or you do not have permission to access it.");
-  }
-  return data;
+async function assertProject(userId, projectId, { write = false } = {}) {
+  return assertProjectAccess(userId, projectId, {
+    allowedStatuses: ["active", "paused"],
+    ...(write ? { allowedRoles: ["owner", "admin", "editor"] } : {}),
+  });
 }
 
 /* The mail account must belong to this user's project and be usable. */
@@ -106,7 +96,8 @@ async function assertScheduleDatabase(userId, projectId, config) {
 }
 
 async function assertUnderPlanLimit(userId, projectId) {
-  const { limits } = await getEffectivePlan(userId);
+  const project = await assertProject(userId, projectId, { write: true });
+  const { limits } = await getEffectivePlan(project.user_id);
   const scheduleLimit = limits.activeSchedulesPerProject;
   if (scheduleLimit === null) return;
 
@@ -140,7 +131,7 @@ async function changeStatus(userId, id, from, patch) {
     .maybeSingle();
   if (rowError) throw rowError;
   if (!row) throw notFound();
-  await assertProject(userId, row.project_id);
+  await assertProject(userId, row.project_id, { write: true });
 
   const { data, error } = await supabase
     .from("schedules")
@@ -226,7 +217,7 @@ export const scheduleService = {
     /* Validates and cleans everything. Throws ValidationError with a message per field. */
     const value = validateScheduleInput(input);
 
-    const project = await assertProject(userId, value.project_id);
+    const project = await assertProject(userId, value.project_id, { write: true });
     if (project.status !== "active") {
       throw new ServiceError(409, "PROJECT_PAUSED", "Resume this project before creating schedules.");
     }
@@ -251,7 +242,7 @@ export const scheduleService = {
     const value = validateScheduleInput(input, new Date(), {
       allowImmediateSpreadsheet: true,
     });
-    const project = await assertProject(userId, value.project_id);
+    const project = await assertProject(userId, value.project_id, { write: true });
     if (project.status !== "active") {
       throw new ServiceError(409, "PROJECT_PAUSED", "Resume this project before sending an email.");
     }
@@ -280,7 +271,7 @@ export const scheduleService = {
 
     if (error) throw error;
     if (!row) throw notFound();
-    const project = await assertProject(userId, row.project_id);
+    const project = await assertProject(userId, row.project_id, { write: true });
     if (!["active", "paused"].includes(row.status)) {
       throw new ServiceError(409, "INVALID_STATE", `This schedule is ${row.status} and cannot be edited.`);
     }
@@ -368,7 +359,7 @@ export const scheduleService = {
 
     if (error) throw error;
     if (!row) throw notFound();
-    const project = await assertProject(userId, row.project_id);
+    const project = await assertProject(userId, row.project_id, { write: true });
 
     /* Time kept passing while it was paused. Skip missed runs and find the next real one. */
     const nextRunAt = computeNextRun(row, new Date());

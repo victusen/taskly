@@ -5,6 +5,7 @@ import { getScheduleReadiness } from "../services/scheduleRunService.js";
 import { sendNewProjectNotification } from "../services/projectNotificationEmailService.js";
 import { disarmSchedule } from "../workers/scheduleQueue.js";
 import { syncSchedule } from "../workers/planDay.js";
+import { listAccessibleProjects } from "../services/projectAccessService.js";
 
 function fail(res, status, code, message, fieldErrors) {
   return res.status(status).json({ success: false, code, message, fieldErrors });
@@ -41,13 +42,7 @@ async function assertUnderProjectLimit(userId) {
 export const projectController = {
   async getProjects(req, res) {
     try {
-      const { data, error } = await supabase
-        .from("projects")
-        .select(COLUMNS)
-        .eq("user_id", req.user.id)
-        .in("status", ["active", "paused"])
-        .order("created_at", { ascending: true });
-      if (error) throw error;
+      const data = await listAccessibleProjects(req.user.id);
       return res.status(200).json({ success: true, data });
     } catch (error) {
       console.error("[GET PROJECTS]", error);

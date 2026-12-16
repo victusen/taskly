@@ -3,7 +3,7 @@ import {
   encryptJson,
   decryptJson,
 } from "../utils/credentialCrypto.js";
-import { assertProjectAccess } from "./projectAccessService.js";
+import { assertProjectAccess, listAccessibleProjects } from "./projectAccessService.js";
 
 export class EmailConnectionError extends Error {
   constructor(status, code, message) {
@@ -14,7 +14,10 @@ export class EmailConnectionError extends Error {
 }
 
 export async function assertOwnedProject(userId, projectId) {
-  return assertProjectAccess(userId, projectId, { allowedStatuses: ["active"] });
+  return assertProjectAccess(userId, projectId, {
+    allowedStatuses: ["active"],
+    allowedRoles: ["owner", "admin"],
+  });
 }
 
 export async function assertProjectCanConnect(userId, projectId) {
@@ -220,14 +223,8 @@ export async function createGoogleConnection({
 }
 
 export async function listConnections(userId) {
-  const { data: projects, error: projectsError } = await supabase
-    .from("projects")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("status", "active");
-
-  if (projectsError) throw projectsError;
-  const projectIds = (projects || []).map((project) => project.id);
+  const projects = await listAccessibleProjects(userId);
+  const projectIds = projects.map((project) => project.id);
   if (projectIds.length === 0) return [];
 
   const { data, error } = await supabase
@@ -244,7 +241,7 @@ export async function listConnections(userId) {
 }
 
 export async function getProjectConnection(userId, projectId) {
-  await assertOwnedProject(userId, projectId);
+  await assertProjectAccess(userId, projectId, { allowedStatuses: ["active"] });
   const { data, error } = await supabase
     .from("email_connections")
     .select("id, project_id, provider, connection_type, email_address, status, last_used_at, created_at, updated_at")

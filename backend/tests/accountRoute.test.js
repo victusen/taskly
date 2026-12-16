@@ -38,6 +38,7 @@ test("loads only the signed-in user's recent payment statuses and resolution dat
   const record = {
     status: "succeeded",
     resolved_at: "2026-12-10T12:00:00.000Z",
+    created_at: "2026-12-09T12:00:00.000Z",
     amount: 2999,
     reference: "private-reference",
   };
@@ -48,10 +49,11 @@ test("loads only the signed-in user's recent payment statuses and resolution dat
   assert.deepEqual(payments, [{
     status: "succeeded",
     resolved_at: "2026-12-10T12:00:00.000Z",
+    created_at: "2026-12-09T12:00:00.000Z",
   }]);
   assert.deepEqual(calls, [
     ["from", "payments"],
-    ["select", "status, resolved_at"],
+    ["select", "status, resolved_at, created_at"],
     ["eq", "user_id", userId],
     ["order", "resolved_at", { ascending: false, nullsFirst: false }],
     ["limit", 50],

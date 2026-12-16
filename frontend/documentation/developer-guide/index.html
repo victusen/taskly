@@ -437,7 +437,7 @@
 
       <section id="team" class="doc-section">
         <h2>Invitations</h2>
-        <p>Invitations support account or project scope. They are stored as pending and do not yet grant collaborator access. Available roles are Owner, Admin, Editor, and Viewer.</p>
+        <p>Invitations support account or project scope and grant access only after the recipient accepts while authenticated with the invited email address. Admins can manage schedules, project connections, and invitations; Editors can create, edit, and dispatch schedules; Viewers have read-only access. Ownership transfer is not available through invitations. Project owners can remove accepted members from Project Settings; removing an account-scope member revokes access to all current and future projects. Apply <code>backend/sql/invitation-memberships.sql</code> to the Supabase database before deploying this flow.</p>
       </section>
 
       <section id="google-sheets" class="doc-section">

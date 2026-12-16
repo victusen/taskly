@@ -46,7 +46,10 @@ export async function startGoogleOAuth(
       });
     }
     if (purpose === "database") {
-      await assertProjectAccess(userId, projectId, { allowedStatuses: ["active", "paused"] });
+      await assertProjectAccess(userId, projectId, {
+        allowedStatuses: ["active", "paused"],
+        allowedRoles: ["owner", "admin"],
+      });
     } else {
       await assertProjectCanConnect(userId, projectId);
     }
@@ -166,6 +169,7 @@ export async function googleOAuthCallback(req, res) {
     if (databaseProjectId) {
       await assertProjectAccess(oauthState.user_id, projectIdFromState.value, {
         allowedStatuses: ["active", "paused"],
+        allowedRoles: ["owner", "admin"],
       });
     } else {
       await assertOwnedProject(oauthState.user_id, projectIdFromState.value);

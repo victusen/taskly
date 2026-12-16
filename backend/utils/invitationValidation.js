@@ -3,7 +3,7 @@ const EMAIL =
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
-const ALLOWED_ROLES = new Set(["owner", "admin", "editor", "viewer"]);
+const ALLOWED_ROLES = new Set(["admin", "editor", "viewer"]);
 const ALLOWED_SCOPES = new Set(["account", "project"]);
 export const MAX_INVITATION_RECIPIENTS = 10;
 
@@ -58,7 +58,7 @@ export function normalizeInvitationInput(input, inviterEmail = "") {
   }
 
   if (typeof input.role !== "string" || !ALLOWED_ROLES.has(input.role)) {
-    fieldErrors.role = "Choose a valid invitation role.";
+    fieldErrors.role = "Choose admin, editor, or viewer. Ownership cannot be granted by invitation.";
   }
 
   const scope = input.scope;

@@ -3,27 +3,15 @@ import {
   aggregateScheduleTotals,
   getDashboardPeriod,
 } from "./dashboardMetricsAggregation.js";
+import { listAccessibleProjects } from "./projectAccessService.js";
 
-const PROJECT_PAGE_SIZE = 500;
 const SCHEDULE_PAGE_SIZE = 500;
 const PROJECT_BATCH_SIZE = 100;
 const SCHEDULE_BATCH_SIZE = 100;
 const RUN_STATUSES = ["succeeded", "failed", "running"];
 
 async function loadProjects(userId) {
-  const projects = [];
-  for (let offset = 0; ; offset += PROJECT_PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("projects")
-      .select("id")
-      .eq("user_id", userId)
-      .order("id", { ascending: true })
-      .range(offset, offset + PROJECT_PAGE_SIZE - 1);
-    if (error) throw error;
-    projects.push(...(data || []));
-    if (!data || data.length < PROJECT_PAGE_SIZE) break;
-  }
-  return projects;
+  return listAccessibleProjects(userId, { allowedStatuses: ["active", "paused"] });
 }
 
 async function loadSchedules(projectIds) {

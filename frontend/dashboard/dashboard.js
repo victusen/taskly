@@ -9,10 +9,11 @@ import { openConnectModal } from "../scripts/ui/connectModal.js";
 import { showGoogleResult } from "../scripts/ui/shell.js";
 import { authenticatedFetch } from "../scripts/auth/api.js";
 import { getDashboardScheduleMetrics } from "../scripts/api/dashboardMetrics.js";
+import { getProjectMembers, removeProjectMember } from "../scripts/api/invitations.js";
 
-// Stub navigations for Audiences and Team members (real pages come later)
+// Stub navigation for Audiences; collaborators are managed in project settings.
 window.bzShowAudiences = () => showToast("info", "Audiences are coming soon. Track subscriber segments here.");
-window.bzShowTeam = () => showToast("info", "Coming soon. Invite collaborators to your projects.");
+window.bzShowTeam = () => showToast("info", "Open a project's settings to manage its collaborators.");
 
 const API_PROJECTS_SOON_MESSAGE = "API connections are still in the works. We'll notify you when they're ready.";
 const NAV_TOAST_MESSAGES = {
@@ -53,6 +54,9 @@ const settingsModalClose = document.getElementById("settings-modal-close");
 const settingsDeleteBtn = document.getElementById("settings-delete-btn");
 const settingsPauseBtn = document.getElementById("settings-pause-btn");
 const settingsStatusLabel = document.getElementById("settings-project-status");
+const settingsMembersSection = document.getElementById("settings-members-section");
+const settingsMembersList = document.getElementById("settings-members-list");
+const settingsInviteBtn = document.getElementById("settings-invite-btn");
 
 let pendingDeleteProject = null;
 let activeProjects = [];
@@ -524,6 +528,7 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
       .map((p) => {
         const pName = p.project_name || "Untitled Project";
         const businessName = String(p.business_name || "").trim();
+        const sharedProject = Boolean(p.access_role && p.access_role !== "owner");
         const count = 0;
         return `
           <div class="proj-card-wrapper" data-project-id="${escapeHtml(p.id)}">
@@ -532,6 +537,7 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
                 <div style="padding-right: 28px;">
                   <h4 class="title">${escapeHtml(pName)}</h4>
                   ${businessName ? `<p style="font-size: 13px; color: #6b7280; margin-top: 4px;">${escapeHtml(businessName)}</p>` : ""}
+                  ${sharedProject ? `<span class="project-origin-badge" title="You did not create this project">Shared with you</span>` : ""}
                 </div>
                 <p class="project-tag" data-project-info aria-live="polite">Open this project to view schedules.</p>
               </div>
@@ -572,6 +578,21 @@ async function renderDashboardProjects({ fallbackProject = null, useFallback = f
         `;
       })
       .join("");
+
+    for (const project of activeProjects) {
+      const card = [...projectListEl.querySelectorAll(".proj-card-wrapper")]
+        .find((item) => item.dataset.projectId === project.id);
+      if (!card) continue;
+      const role = project.access_role || "owner";
+      if (!["owner", "admin"].includes(role)) {
+        card.querySelector('[data-action="connect"]')?.remove();
+      }
+      if (role !== "owner") {
+        card.querySelector('[data-action="settings"]')?.remove();
+        card.querySelector('[data-action="delete"]')?.remove();
+        card.querySelector(".proj-menu-divider")?.remove();
+      }
+    }
   }
 
   void refreshProjectMailConnections({ notify: true }).then(() => refreshProjectScheduleInsights());
@@ -687,7 +708,64 @@ function openSettingsModal(projectId, projectName) {
   pendingDeleteProject = { id: projectId, name: projectName, status: project?.status || "active" };
   if (settingsActiveName) settingsActiveName.textContent = projectName || "-";
   updateSettingsProjectStatus(pendingDeleteProject.status);
+  if (settingsMembersSection) settingsMembersSection.hidden = !project || project.access_role && project.access_role !== "owner";
   if (settingsModal) settingsModal.classList.add("open");
+  if (settingsMembersSection && !settingsMembersSection.hidden) void refreshProjectMembers(projectId);
+}
+
+async function refreshProjectMembers(projectId) {
+  if (!settingsMembersList) return;
+  settingsMembersList.textContent = "Loading members...";
+  try {
+    const response = await getProjectMembers(projectId);
+    if (pendingDeleteProject?.id !== projectId) return;
+    if (!Array.isArray(response.data)) throw new Error("The member list response was invalid.");
+    settingsMembersList.replaceChildren();
+    if (!response.data.length) {
+      settingsMembersList.textContent = "No collaborators have accepted an invitation yet.";
+      return;
+    }
+
+    for (const member of response.data) {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #f1f5f2";
+      const details = document.createElement("div");
+      const email = document.createElement("div");
+      email.style.cssText = "font-size:13px;font-weight:600;color:#1f2937;overflow-wrap:anywhere";
+      email.textContent = member.email || "Member email unavailable";
+      const role = document.createElement("div");
+      role.style.cssText = "font-size:11px;color:#6b7280;margin-top:3px";
+      role.textContent = `${member.role} | ${member.scope === "account" ? "Workspace access" : "Project access"}`;
+      details.append(email, role);
+
+      const removeButton = document.createElement("button");
+      removeButton.type = "button";
+      removeButton.textContent = "Remove";
+      removeButton.style.cssText = "flex:0 0 auto;padding:6px 9px;border:1px solid #fecaca;border-radius:6px;background:#fff;color:#b91c1c;font-size:12px;font-weight:600;cursor:pointer";
+      removeButton.addEventListener("click", async () => {
+        const scopeMessage = member.scope === "account"
+          ? "This person will lose access to all of your projects."
+          : "This person will lose access to this project.";
+        if (!window.confirm(`Remove ${member.email || "this member"}? ${scopeMessage}`)) return;
+        removeButton.disabled = true;
+        try {
+          await removeProjectMember(projectId, member.id);
+          showToast("success", "Member access removed.");
+          await refreshProjectMembers(projectId);
+          await renderDashboardProjects();
+        } catch (error) {
+          showToast("error", error.message || "Could not remove this member.");
+          removeButton.disabled = false;
+        }
+      });
+      row.append(details, removeButton);
+      settingsMembersList.appendChild(row);
+    }
+  } catch (error) {
+    if (pendingDeleteProject?.id !== projectId) return;
+    settingsMembersList.textContent = error.message || "Could not load this project's members.";
+    console.error("Could not load project members:", error);
+  }
 }
 
 function updateSettingsProjectStatus(status) {
@@ -705,6 +783,9 @@ function closeSettingsModal() {
 }
 
 settingsModalClose?.addEventListener("click", closeSettingsModal);
+settingsInviteBtn?.addEventListener("click", () => {
+  if (pendingDeleteProject) inviteModal.open({ projectId: pendingDeleteProject.id });
+});
 settingsModal?.addEventListener("click", (e) => {
   if (e.target === settingsModal) closeSettingsModal();
 });

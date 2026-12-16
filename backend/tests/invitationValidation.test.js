@@ -42,6 +42,7 @@ test("account invitations always have no project association", () => {
 
 test("invalid role, scope, project reference, duplicate, self, and oversized batches fail", () => {
   const invalidInputs = [
+    { emails: ["a@example.com"], role: "owner", scope: "account" },
     { emails: ["a@example.com"], role: "Owner ", scope: "account" },
     { emails: ["a@example.com"], role: "editor", scope: "workspace" },
     { emails: ["a@example.com"], role: "editor", scope: "project", project_id: "current" },

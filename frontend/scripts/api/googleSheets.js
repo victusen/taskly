@@ -43,6 +43,34 @@ export async function getGoogleSheetsPickerConfig(projectId, connectionId) {
   return body.data;
 }
 
+export async function listAvailableSpreadsheets(projectId, connectionId, { search = "", pageToken = null } = {}) {
+  assertProject(projectId);
+  if (!connectionId) throw new Error("Choose a Google Sheets connection first.");
+  const params = {
+    project_id: projectId,
+    connection_id: connectionId,
+    search,
+  };
+  if (pageToken) params.page_token = pageToken;
+  const body = await authenticatedFetch(`/api/google-sheets/files?${queryString(params)}`);
+  if (
+    !Array.isArray(body.data?.files) ||
+    body.data.files.some((file) => typeof file?.id !== "string" || typeof file.name !== "string") ||
+    (body.data.nextPageToken !== null && typeof body.data.nextPageToken !== "string")
+  ) {
+    throw new Error("The spreadsheet list response was invalid.");
+  }
+  return {
+    files: body.data.files.map((file) => ({
+      id: file.id,
+      name: file.name,
+      modifiedTime: typeof file.modifiedTime === "string" ? file.modifiedTime : null,
+      url: typeof file.url === "string" ? file.url : null,
+    })),
+    nextPageToken: body.data.nextPageToken,
+  };
+}
+
 export async function createGoogleSheetsSpreadsheet(projectId, connectionId, title, headers) {
   assertProject(projectId);
   if (!connectionId) throw new Error("Choose a Google Sheets connection first.");

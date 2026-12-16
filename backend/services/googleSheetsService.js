@@ -64,6 +64,56 @@ export async function createSpreadsheetWithHeaders(sheetsApi, title, headers) {
   };
 }
 
+export async function listAvailableSpreadsheets(driveApi, { search = "", pageToken = null } = {}) {
+  const clauses = [
+    "mimeType = 'application/vnd.google-apps.spreadsheet'",
+    "trashed = false",
+  ];
+  const normalizedSearch = String(search || "").trim();
+  if (normalizedSearch) {
+    const escapedSearch = normalizedSearch.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    clauses.push(`name contains '${escapedSearch}'`);
+  }
+
+  const { data } = await driveApi.files.list({
+    q: clauses.join(" and "),
+    pageSize: 50,
+    orderBy: "name",
+    fields: "nextPageToken,files(id,name,modifiedTime,webViewLink)",
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+    ...(pageToken ? { pageToken } : {}),
+  });
+  if (!Array.isArray(data?.files)) {
+    throw new GoogleSheetsAccessError(
+      502,
+      "GOOGLE_SHEETS_LIST_INVALID",
+      "Google returned an invalid spreadsheet list.",
+    );
+  }
+
+  const files = data.files.map((file) => {
+    if (typeof file?.id !== "string" || !file.id || typeof file.name !== "string") {
+      throw new GoogleSheetsAccessError(
+        502,
+        "GOOGLE_SHEETS_LIST_INVALID",
+        "Google returned a spreadsheet without its required details.",
+      );
+    }
+    return {
+      id: file.id,
+      name: file.name,
+      modifiedTime: typeof file.modifiedTime === "string" ? file.modifiedTime : null,
+      url: typeof file.webViewLink === "string" ? file.webViewLink : null,
+    };
+  });
+
+  return {
+    files,
+    nextPageToken: typeof data.nextPageToken === "string" ? data.nextPageToken : null,
+  };
+}
+
 export function isSheetRow(value) {
   return Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= MAX_SHEET_ROW;
 }

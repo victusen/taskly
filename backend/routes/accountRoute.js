@@ -9,7 +9,7 @@ const router = Router();
 export async function loadUserPaymentHistory(userId, database = supabase) {
   const { data, error } = await database
     .from("payments")
-    .select("status, resolved_at")
+    .select("status, resolved_at, created_at")
     .eq("user_id", userId)
     .order("resolved_at", { ascending: false, nullsFirst: false })
     .limit(50);
@@ -21,6 +21,7 @@ export async function loadUserPaymentHistory(userId, database = supabase) {
   return data.map((payment) => ({
     status: payment.status,
     resolved_at: payment.resolved_at,
+    created_at: payment.created_at,
   }));
 }
 

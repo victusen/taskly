@@ -7,6 +7,7 @@ import {
   startGoogleSheetsConnection,
   listProjectScheduleDatabaseConnections,
   getGoogleSheetsPickerConfig,
+  listAvailableSpreadsheets,
   createGoogleSheetsSpreadsheet,
   disconnectGoogleSheetsConnection,
   listSpreadsheetSheets,
@@ -76,6 +77,10 @@ const connectDatabaseBtns = document.querySelectorAll("#cmp-connect-database");
 const sheetPicker = document.getElementById("sheet-picker-overlay");
 const sheetPickerConnection = document.getElementById("sheet-picker-connection");
 const sheetPickerFile = document.getElementById("sheet-picker-file");
+const sheetPickerFilesGrid = document.getElementById("sheet-picker-files-grid");
+const sheetPickerFilesMessage = document.getElementById("sheet-picker-files-message");
+const sheetPickerSearch = document.getElementById("sheet-picker-search");
+const sheetPickerLoadMore = document.getElementById("sheet-picker-load-more");
 const sheetPickerOpenFile = document.getElementById("sheet-picker-open-file");
 const sheetPickerTab = document.getElementById("sheet-picker-tab");
 const sheetPickerHeaderRow = document.getElementById("sheet-picker-header-row");
@@ -113,6 +118,12 @@ let scheduleDatabaseConnections = [];
 let activeScheduleDatabaseId = null;
 let returnToComposerAfterSheetSetup = false;
 let spreadsheetFiles = [];
+let spreadsheetFileNextPageToken = null;
+let spreadsheetFilesSearch = "";
+let spreadsheetFilesLoading = false;
+let spreadsheetFilesError = "";
+let spreadsheetFilesRequestId = 0;
+let spreadsheetSearchTimeout = null;
 let spreadsheetSheets = [];
 let spreadsheetColumns = [];
 let lastGeneratedEmailTemplate = "";
@@ -224,6 +235,136 @@ function setSheetPickerMessage(message, isError = false) {
   if (!sheetPickerMessage) return;
   sheetPickerMessage.textContent = message;
   sheetPickerMessage.dataset.error = String(isError);
+}
+
+function formatSpreadsheetModifiedAt(value) {
+  const date = new Date(value || "");
+  if (!Number.isFinite(date.getTime())) return "Modified date unavailable";
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
+function renderSpreadsheetFiles() {
+  if (!sheetPickerFilesGrid) return;
+  sheetPickerFilesGrid.replaceChildren();
+  const selectedId = String(sheetPlan?.file?.id || sheetPickerFile?.value || "");
+
+  for (const file of spreadsheetFiles) {
+    const card = el("button", "sheet-picker-file-card");
+    card.type = "button";
+    card.setAttribute("aria-pressed", String(String(file.id) === selectedId));
+    card.title = file.name;
+    const icon = el("span", "sheet-picker-file-icon", "S");
+    icon.setAttribute("aria-hidden", "true");
+    const name = el("span", "sheet-picker-file-name", file.name);
+    const modified = el("span", "sheet-picker-file-date", formatSpreadsheetModifiedAt(file.modifiedTime));
+    card.append(icon, name, modified);
+    card.addEventListener("click", () => selectSpreadsheetFile(file));
+    sheetPickerFilesGrid.append(card);
+  }
+
+  if (sheetPickerFilesMessage) {
+    if (spreadsheetFilesError) {
+      sheetPickerFilesMessage.textContent = spreadsheetFilesError;
+      sheetPickerFilesMessage.dataset.error = "true";
+    } else if (spreadsheetFilesLoading) {
+      sheetPickerFilesMessage.textContent = spreadsheetFileNextPageToken
+        ? "Loading more spreadsheets..."
+        : "Loading spreadsheets...";
+      sheetPickerFilesMessage.dataset.error = "false";
+    } else if (!activeScheduleDatabaseId) {
+      sheetPickerFilesMessage.textContent = "Connect a Google Sheets account to show available spreadsheets.";
+      sheetPickerFilesMessage.dataset.error = "false";
+    } else if (!spreadsheetFiles.length) {
+      sheetPickerFilesMessage.textContent = spreadsheetFilesSearch
+        ? `No spreadsheets match "${spreadsheetFilesSearch}".`
+        : "No spreadsheets are available yet. Add an existing spreadsheet or create one.";
+      sheetPickerFilesMessage.dataset.error = "false";
+    } else {
+      sheetPickerFilesMessage.textContent = "";
+      sheetPickerFilesMessage.dataset.error = "false";
+    }
+    sheetPickerFilesMessage.hidden = !sheetPickerFilesMessage.textContent;
+  }
+  if (sheetPickerLoadMore) {
+    sheetPickerLoadMore.hidden = !spreadsheetFileNextPageToken;
+    sheetPickerLoadMore.disabled = spreadsheetFilesLoading;
+  }
+}
+
+function syncSpreadsheetFileSelect() {
+  if (!sheetPickerFile) return;
+  const files = [...spreadsheetFiles];
+  if (sheetPlan?.file && !files.some((file) => file.id === sheetPlan.file.id)) {
+    files.unshift(sheetPlan.file);
+  }
+  setSelectOptions(sheetPickerFile, "Select a spreadsheet", files.map((file) => ({
+    value: file.id,
+    label: file.name || file.title || "Untitled spreadsheet",
+  })), sheetPlan?.file?.id ?? "");
+  sheetPickerFile.disabled = true;
+}
+
+async function loadAvailableSpreadsheetFiles({
+  search = sheetPickerSearch?.value || "",
+  pageToken = null,
+  append = false,
+  connectionId = activeScheduleDatabaseId,
+} = {}) {
+  const requestId = ++spreadsheetFilesRequestId;
+  const normalizedSearch = String(search).trim();
+  if (!connectionId) {
+    spreadsheetFiles = [];
+    spreadsheetFileNextPageToken = null;
+    spreadsheetFilesSearch = normalizedSearch;
+    spreadsheetFilesError = "";
+    spreadsheetFilesLoading = false;
+    syncSpreadsheetFileSelect();
+    renderSpreadsheetFiles();
+    return;
+  }
+
+  spreadsheetFilesLoading = true;
+  spreadsheetFilesError = "";
+  if (!append) {
+    spreadsheetFiles = [];
+    spreadsheetFileNextPageToken = null;
+    spreadsheetFilesSearch = normalizedSearch;
+  }
+  renderSpreadsheetFiles();
+
+  try {
+    const result = await listAvailableSpreadsheets(projectId, connectionId, {
+      search: normalizedSearch,
+      pageToken,
+    });
+    if (requestId !== spreadsheetFilesRequestId) return;
+    const filesById = new Map((append ? spreadsheetFiles : []).map((file) => [file.id, file]));
+    for (const file of result.files) filesById.set(file.id, file);
+    if (
+      !normalizedSearch &&
+      sheetPlan?.connection_id === connectionId &&
+      sheetPlan.file &&
+      !filesById.has(sheetPlan.file.id)
+    ) {
+      filesById.set(sheetPlan.file.id, sheetPlan.file);
+    }
+    spreadsheetFiles = [...filesById.values()];
+    spreadsheetFileNextPageToken = result.nextPageToken;
+    spreadsheetFilesSearch = normalizedSearch;
+    syncSpreadsheetFileSelect();
+  } catch (error) {
+    if (requestId !== spreadsheetFilesRequestId) return;
+    spreadsheetFilesError = error.message || "Could not load available spreadsheets.";
+  } finally {
+    if (requestId === spreadsheetFilesRequestId) {
+      spreadsheetFilesLoading = false;
+      renderSpreadsheetFiles();
+    }
+  }
 }
 
 function setSelectOptions(select, placeholder, options, selected = "") {
@@ -381,13 +522,10 @@ function setSheetPlan(plan) {
   if (sheetPickerConnection && activeScheduleDatabaseId) {
     sheetPickerConnection.value = activeScheduleDatabaseId;
   }
-  spreadsheetFiles = sheetPlan?.file ? [sheetPlan.file] : [];
   spreadsheetSheets = sheetPlan?.sheet ? [sheetPlan.sheet] : [];
   spreadsheetColumns = sheetPlan?.columns || [];
-  setSelectOptions(sheetPickerFile, "Select a spreadsheet", spreadsheetFiles.map((file) => ({
-    value: file.id,
-    label: file.name || file.title || "Untitled spreadsheet",
-  })), sheetPlan?.file?.id ?? "");
+  syncSpreadsheetFileSelect();
+  renderSpreadsheetFiles();
   if (sheetPickerOpenFile) {
     const fileId = sheetPlan?.file?.id;
     sheetPickerOpenFile.href = fileId
@@ -395,7 +533,6 @@ function setSheetPlan(plan) {
       : "#";
     sheetPickerOpenFile.hidden = !fileId;
   }
-  if (sheetPickerFile) sheetPickerFile.disabled = true;
   setSelectOptions(sheetPickerTab, "Select a sheet tab", spreadsheetSheets.map((sheet) => ({
     value: sheet.id,
     label: sheet.title || sheet.name || "Untitled sheet",
@@ -464,21 +601,30 @@ async function loadSheetConnections() {
     if (browseButton) browseButton.disabled = !active;
     if (createButton) createButton.disabled = !active;
     if (disconnectButton) disconnectButton.disabled = !selected;
+    if (sheetPickerSearch) sheetPickerSearch.disabled = !active;
 
     if (!selected) {
+      if (sheetPickerSearch) sheetPickerSearch.disabled = true;
+      await loadAvailableSpreadsheetFiles({ connectionId: null });
       setSheetPickerMessage("Connect a Google account to select a spreadsheet.");
       return null;
     }
     if (!active) {
+      if (sheetPickerSearch) sheetPickerSearch.disabled = true;
+      await loadAvailableSpreadsheetFiles({ connectionId: null });
       setSheetPickerMessage(`This account is ${selected.status.replaceAll("_", " ")}. Reconnect it to use its spreadsheets.`, true);
       return selected;
     }
     if (sheetPlan?.file?.id && sheetPlan.connection_id === selected.id) {
       await loadSheetTabs(sheetPlan.file.id);
-      setSheetPickerMessage("Choose the sheet tab, then map its recipient email column.");
+      setSheetPickerMessage("Choose a spreadsheet from the grid or add an existing one.");
     } else {
-      setSheetPickerMessage("Choose a spreadsheet with Google Picker, then select its sheet tab and columns.");
+      setSheetPickerMessage("Choose a spreadsheet from the grid or add an existing one.");
     }
+    await loadAvailableSpreadsheetFiles({
+      search: sheetPickerSearch?.value || "",
+      connectionId: selected.id,
+    });
     return selected;
   } catch (error) {
     setSheetPickerMessage(`Could not load Google Sheets accounts: ${error.message}`, true);
@@ -617,6 +763,43 @@ function loadGooglePickerApi() {
   return pickerApiPromise;
 }
 
+function selectSpreadsheetFile(file, { loadTabs = true } = {}) {
+  if (!file?.id) {
+    setSheetPickerMessage("Choose a valid spreadsheet.", true);
+    return;
+  }
+  const selectedFile = {
+    id: String(file.id),
+    name: String(file.name || file.title || "Untitled spreadsheet"),
+    url: typeof (file.url || file.webViewLink) === "string" ? file.url || file.webViewLink : null,
+  };
+  const sameSpreadsheet = String(sheetPlan?.file?.id || "") === selectedFile.id;
+  sheetPlan = sameSpreadsheet
+    ? {
+      ...sheetPlan,
+      connection_id: activeScheduleDatabaseId,
+      file: { ...sheetPlan.file, ...selectedFile },
+    }
+    : {
+      version: 2,
+      provider: "google_sheets",
+      connection_id: activeScheduleDatabaseId,
+      file: selectedFile,
+      sheet: null,
+      headerRow: 1,
+      startRow: 2,
+      endRow: null,
+      emailColumn: "",
+      variableColumns: {},
+    };
+  if (!spreadsheetFiles.some((item) => item.id === selectedFile.id)) {
+    spreadsheetFiles = [selectedFile, ...spreadsheetFiles];
+  }
+  setSheetPlan(sheetPlan);
+  setSheetPickerMessage("Choose the sheet tab, then map its recipient email column.");
+  if (loadTabs) void loadSheetTabs(selectedFile.id);
+}
+
 async function browseGoogleSheets() {
   if (!activeScheduleDatabaseId) {
     setSheetPickerMessage("Select a Google Sheets account first.", true);
@@ -630,8 +813,8 @@ async function browseGoogleSheets() {
     emailBodyInput.dispatchEvent(new Event("input", { bubbles: true }));
   };
   if (browseButton) browseButton.disabled = true;
-  setSheetPickerMessage("Opening Google Picker...");
-  showToast("info", "Opening Google Picker...");
+  setSheetPickerMessage("Opening Google Drive...");
+  showToast("info", "Opening Google Drive...");
   const composer = document.getElementById("job-composer");
   if (composer && !composer.hidden && composer.classList.contains("open")) {
     returnToComposerAfterSheetSetup = true;
@@ -650,13 +833,18 @@ async function browseGoogleSheets() {
       getGoogleSheetsPickerConfig(projectId, activeScheduleDatabaseId),
       loadGooglePickerApi(),
     ]);
+    const pickerWidth = Math.min(900, Math.max(240, window.innerWidth - 32));
+    const pickerHeight = Math.min(720, Math.max(240, window.innerHeight - 48));
+    const spreadsheetView = new window.google.picker.DocsView(window.google.picker.ViewId.SPREADSHEETS)
+      .setMode(window.google.picker.DocsViewMode.LIST);
     picker = new window.google.picker.PickerBuilder()
-      .addView(window.google.picker.ViewId.SPREADSHEETS)
+      .addView(spreadsheetView)
+      .setSize(pickerWidth, pickerHeight)
       .setOAuthToken(config.accessToken)
       .setDeveloperKey(config.apiKey)
       .setAppId(config.appId)
       .setOrigin(window.location.origin)
-      .setTitle("Choose a spreadsheet")
+      .setTitle("Add existing spreadsheet")
       .setCallback((data) => {
         if (pickerHandled) return;
         if (data.action === window.google.picker.Action.CANCEL) {
@@ -676,35 +864,20 @@ async function browseGoogleSheets() {
           resumeScheduleComposerAfterSheetSetup();
           return;
         }
-        const file = { id: String(document.id), name: String(document.name || "Untitled spreadsheet") };
-        const sameSpreadsheet = String(sheetPlan?.file?.id || "") === file.id;
-        sheetPlan = sameSpreadsheet
-          ? {
-            ...sheetPlan,
-            connection_id: activeScheduleDatabaseId,
-            file: { ...sheetPlan.file, ...file },
-          }
-          : {
-            version: 2,
-            provider: "google_sheets",
-            connection_id: activeScheduleDatabaseId,
-            file,
-            sheet: null,
-            headerRow: 1,
-            startRow: 2,
-            endRow: null,
-            emailColumn: "",
-            variableColumns: {},
-          };
+        const file = {
+          id: String(document.id),
+          name: String(document.name || "Untitled spreadsheet"),
+          url: typeof document.url === "string" ? document.url : null,
+        };
+        selectSpreadsheetFile(file, { loadTabs: false });
         restoreComposerBody();
-        setSheetPlan(sheetPlan);
         closeGooglePicker();
         showToast("success", "Spreadsheet selected. Finish setting up its recipient columns.");
         void openSheetPicker();
       })
       .build();
     picker.setVisible(true);
-    setSheetPickerMessage("Select a spreadsheet in Google Picker.");
+    setSheetPickerMessage("Select a spreadsheet to add to your available files.");
   } catch (error) {
     closeGooglePicker();
     restoreComposerBody();
@@ -847,6 +1020,20 @@ document.getElementById("sheet-picker-connect")?.addEventListener("click", async
 document.getElementById("sheet-picker-browse")?.addEventListener("click", () => {
   void browseGoogleSheets();
 });
+sheetPickerSearch?.addEventListener("input", () => {
+  clearTimeout(spreadsheetSearchTimeout);
+  spreadsheetSearchTimeout = setTimeout(() => {
+    void loadAvailableSpreadsheetFiles({ search: sheetPickerSearch.value });
+  }, 250);
+});
+sheetPickerLoadMore?.addEventListener("click", () => {
+  if (!spreadsheetFileNextPageToken || spreadsheetFilesLoading) return;
+  void loadAvailableSpreadsheetFiles({
+    search: spreadsheetFilesSearch,
+    pageToken: spreadsheetFileNextPageToken,
+    append: true,
+  });
+});
 document.getElementById("sheet-picker-create")?.addEventListener("click", async (event) => {
   const button = event.currentTarget;
   const connectionId = activeScheduleDatabaseId;
@@ -876,6 +1063,8 @@ document.getElementById("sheet-picker-create")?.addEventListener("click", async 
   setSheetPickerMessage("Creating a spreadsheet with an Email column and your email variables…");
   try {
     const created = await createGoogleSheetsSpreadsheet(projectId, connectionId, title, headers);
+    if (sheetPickerSearch) sheetPickerSearch.value = "";
+    await loadAvailableSpreadsheetFiles({ search: "", connectionId });
     sheetPlan = {
       version: sheetPlan?.version === 1 ? 1 : 2,
       provider: "google_sheets",
@@ -910,6 +1099,13 @@ sheetPickerConnection?.addEventListener("change", async () => {
   if (browseButton) browseButton.disabled = selected?.status !== "active";
   if (createButton) createButton.disabled = selected?.status !== "active";
   if (disconnectButton) disconnectButton.disabled = !selected;
+  if (sheetPickerSearch) sheetPickerSearch.disabled = selected?.status !== "active";
+  syncSpreadsheetFileSelect();
+  renderSpreadsheetFiles();
+  void loadAvailableSpreadsheetFiles({
+    search: sheetPickerSearch?.value || "",
+    connectionId: selected?.status === "active" ? activeScheduleDatabaseId : null,
+  });
   if (sheetPlan && previousConnectionId !== activeScheduleDatabaseId) {
     sheetPlan.connection_id = activeScheduleDatabaseId;
     if (sheetPlan.file?.id && activeScheduleDatabaseId && selected?.status === "active") {
@@ -1185,7 +1381,7 @@ function renderRows() {
     jobRows.style.display = "block";
     const tableRows = schedules.map((row) => {
       const recipients = Array.isArray(row.config?.recipients) ? row.config.recipients : [];
-      const name = row.name || row.config?.subject || "Untitled task";
+      const name = row.name || row.config?.subject || "Untitled schedule";
       const type = String(row.job_type || "email").replace(/^./, (letter) => letter.toUpperCase());
       const frequency = getScheduleFrequency(row);
       const createdAt = formatScheduleDateTime(row.created_at);
@@ -1228,7 +1424,7 @@ function renderRows() {
     }).join("");
     const mobileCards = schedules.map((row) => {
       const recipients = Array.isArray(row.config?.recipients) ? row.config.recipients : [];
-      const name = row.name || row.config?.subject || "Untitled task";
+      const name = row.name || row.config?.subject || "Untitled schedule";
       const type = String(row.job_type || "email").replace(/^./, (letter) => letter.toUpperCase());
       const frequency = getScheduleFrequency(row);
       const createdAt = formatScheduleDateTime(row.created_at).split(scheduleDateTimeSeparator);
@@ -1797,7 +1993,7 @@ function openScheduleDetails(rowElement) {
   const recipients = Array.isArray(config.recipients) ? config.recipients.join(", ") : "";
   const parser = new DOMParser();
   const message = parser.parseFromString(String(config.body || ""), "text/html").body.textContent.trim();
-  value("schedule-detail-name", schedule.name || config.subject || "Untitled task");
+  value("schedule-detail-name", schedule.name || config.subject || "Untitled schedule");
   value("schedule-detail-type", schedule.job_type || "email");
   const statusNode = document.getElementById("schedule-detail-status");
   if (statusNode) statusNode.innerHTML = statusBadge(schedule.status);
@@ -2356,7 +2552,7 @@ window.bzComposer.onUpdate = async (id, draft) => {
     if (saved && typeof window.bzShowSuccess === "function") {
       window.bzShowSuccess();
     } else if (saved) {
-      showToast("success", "Task updated.");
+      showToast("success", "Schedule updated.");
     }
   }
 };
@@ -2387,9 +2583,7 @@ async function init() {
   const settingsDeleteBtn = document.getElementById("settings-delete-btn");
 
   function openSettings() {
-    const pName = currentProject?.project_name || "Active Project";
-    if (settingsActiveName) settingsActiveName.textContent = pName;
-    if (settingsModal) settingsModal.style.display = "flex";
+    window.location.assign(`/schedules/project-setting/?project=${encodeURIComponent(projectId)}`);
   }
 
   function closeSettings() {

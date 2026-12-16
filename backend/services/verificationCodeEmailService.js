@@ -148,6 +148,7 @@ export async function sendVerificationSenderEmail({
   subject,
   body,
   bodyType = "text",
+  fromName = "Bzade Support",
 }) {
   const gmail = await getSenderGmailClient();
   const safeSubject = String(subject || "Bzade notification")
@@ -159,7 +160,10 @@ export async function sendVerificationSenderEmail({
     : `=?UTF-8?B?${Buffer.from(safeSubject, "utf8").toString("base64")}?=`;
   const raw = buildRawMessage({
     from: SENDER_EMAIL,
-    fromName: "Bzade Support",
+    fromName: String(fromName || "Bzade Support")
+      .replace(/[\r\n\u0000-\u001f\u007f]/g, " ")
+      .trim()
+      .slice(0, 100),
     recipients: [recipient],
     bcc,
     replyTo: REPLY_TO_EMAIL,

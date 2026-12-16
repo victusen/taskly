@@ -13,6 +13,10 @@ const ACTIONS = [
   ["GET", /^\/api\/google-sheets\/oauth\/start\/?$/, "google_sheets.connect.start"],
   ["GET", /^\/api\/email-connections\/google\/start\/?$/, "email_connection.google.start"],
   ["GET", /^\/api\/email-connections\/google\/callback\/?$/, "google_oauth.callback"],
+  ["POST", /^\/api\/invitations\/accept\/?$/, "invitation.accept"],
+  ["POST", /^\/api\/invitations\/?$/, "invitation.send"],
+  ["GET", /^\/api\/invitations\/projects\/[^/]+\/members\/?$/, "project.members.list"],
+  ["DELETE", /^\/api\/invitations\/projects\/[^/]+\/members\/[^/]+\/?$/, "project.member.remove"],
 ];
 
 function safeId(value) {
@@ -110,6 +114,11 @@ export function buildApiActionLog(req, statusCode, durationMs, timestamp = new D
     ),
     spreadsheet_id: firstValue(req.auditContext?.spreadsheetId, params.spreadsheetId, spreadsheetPathId),
     connected_account_email: firstValue(req.auditContext?.connectedAccountEmail),
+    invitation_id: firstValue(req.auditContext?.invitationId),
+    invitation_ids: Array.isArray(req.auditContext?.invitationIds)
+      ? req.auditContext.invitationIds.map(safeId).filter(Boolean).slice(0, 10)
+      : null,
+    membership_id: firstValue(req.auditContext?.membershipId, params.membershipId),
     client_ip: safeId(req.ip),
     country: getCountry(req),
   };
@@ -132,12 +141,16 @@ export function apiActionLogger(req, res, next) {
     const createdScheduleId = req.method === "POST" && /^\/api\/schedules(?:\/send-now)?\/?$/.test(path)
       ? safeId(body?.data?.id || body?.data?.schedule?.id)
       : null;
-    if (typeof body?.code === "string" || createdProjectId || createdScheduleId || body?.success === false) {
+    const invitationIds = req.method === "POST" && /^\/api\/invitations\/?$/.test(path)
+      ? (Array.isArray(body?.data?.invitation_ids) ? body.data.invitation_ids.map(safeId).filter(Boolean).slice(0, 10) : [])
+      : null;
+    if (typeof body?.code === "string" || createdProjectId || createdScheduleId || invitationIds?.length || body?.success === false) {
       req.auditContext = {
         ...req.auditContext,
         ...(typeof body?.code === "string" ? { resultCode: body.code } : {}),
         ...(createdProjectId ? { projectId: createdProjectId } : {}),
         ...(createdScheduleId ? { scheduleId: createdScheduleId } : {}),
+        ...(invitationIds?.length ? { invitationIds } : {}),
         ...(body?.success === false ? { outcome: "failure" } : {}),
       };
     }

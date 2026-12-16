@@ -81,7 +81,10 @@ export async function requestSmtpDomainVerification({
   const { projectId: validatedProjectId, emailAddress, provider: smtpProvider } =
     normalizeSmtpDomainRequest({ projectId, senderEmail, provider, acceptedTerms });
   const requesterId = user?.id || userId;
-  await assertProjectAccess(requesterId, validatedProjectId, { allowedStatuses: ["active"] });
+  await assertProjectAccess(requesterId, validatedProjectId, {
+    allowedStatuses: ["active"],
+    allowedRoles: ["owner", "admin"],
+  });
 
   let existing = await getProjectEmailConnection(validatedProjectId);
   if (existing?.status === "active") {
@@ -193,7 +196,10 @@ export async function requestSmtpDomainVerification({
 }
 
 async function getOwnedUnverifiedConnection(userId, projectId, connectionId) {
-  await assertProjectAccess(userId, projectId, { allowedStatuses: ["active"] });
+  await assertProjectAccess(userId, projectId, {
+    allowedStatuses: ["active"],
+    allowedRoles: ["owner", "admin"],
+  });
   const { data, error } = await supabase
     .from("email_connections")
     .select(CONNECTION_COLUMNS)
