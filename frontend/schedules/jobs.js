@@ -207,6 +207,7 @@ const scheduleMenuIcons = {
   resume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 12 7-12 7z"/></svg>',
   delete: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/></svg>',
   analytics: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/></svg>',
+  preview: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>',
 };
 
 const formatDateTime = (iso) =>
@@ -271,9 +272,16 @@ function renderSpreadsheetFiles() {
       sheetPickerFilesMessage.textContent = spreadsheetFilesError;
       sheetPickerFilesMessage.dataset.error = "true";
     } else if (spreadsheetFilesLoading) {
-      sheetPickerFilesMessage.textContent = spreadsheetFileNextPageToken
-        ? "Loading more spreadsheets..."
-        : "Loading spreadsheets...";
+      const selectedFileIsKnown = Boolean(
+        !spreadsheetFilesSearch &&
+        sheetPlan?.file?.id &&
+        sheetPlan.connection_id === activeScheduleDatabaseId
+      );
+      sheetPickerFilesMessage.textContent = selectedFileIsKnown
+        ? ""
+        : spreadsheetFileNextPageToken
+          ? "Loading more spreadsheets..."
+          : "Loading spreadsheets...";
       sheetPickerFilesMessage.dataset.error = "false";
     } else if (!activeScheduleDatabaseId) {
       sheetPickerFilesMessage.textContent = "Connect a Google Sheets account to show available spreadsheets.";
@@ -292,6 +300,8 @@ function renderSpreadsheetFiles() {
   if (sheetPickerLoadMore) {
     sheetPickerLoadMore.hidden = !spreadsheetFileNextPageToken;
     sheetPickerLoadMore.disabled = spreadsheetFilesLoading;
+    sheetPickerLoadMore.textContent = spreadsheetFilesLoading ? "Loading..." : "Load more";
+    sheetPickerLoadMore.setAttribute("aria-busy", String(spreadsheetFilesLoading));
   }
 }
 
@@ -330,7 +340,12 @@ async function loadAvailableSpreadsheetFiles({
   spreadsheetFilesLoading = true;
   spreadsheetFilesError = "";
   if (!append) {
-    spreadsheetFiles = [];
+    const selectedFileIsKnown = Boolean(
+      !normalizedSearch &&
+      sheetPlan?.file?.id &&
+      sheetPlan.connection_id === connectionId
+    );
+    spreadsheetFiles = selectedFileIsKnown ? [sheetPlan.file] : [];
     spreadsheetFileNextPageToken = null;
     spreadsheetFilesSearch = normalizedSearch;
   }
@@ -507,6 +522,14 @@ function spreadsheetColumnLetter(index) {
   return result;
 }
 
+function updateSheetPickerApplyButton() {
+  const applyButton = document.getElementById("sheet-picker-apply");
+  if (!applyButton) return;
+  const hasSelection = Boolean(sheetPlan?.file && sheetPlan.sheet && sheetPlan.emailColumn);
+  const hasPendingVariableName = Boolean(sheetPickerVariableName?.value.trim());
+  applyButton.disabled = !hasSelection || hasPendingVariableName;
+}
+
 function setSheetPlan(plan) {
   sheetPlan = plan ? JSON.parse(JSON.stringify(plan)) : null;
   if (!sheetPlan) {
@@ -545,8 +568,7 @@ function setSheetPlan(plan) {
   setColumnOptions(sheetPickerVariableColumn, "Choose a column", spreadsheetColumns);
   if (sheetPickerEmailColumn) sheetPickerEmailColumn.disabled = !spreadsheetColumns.length;
   if (sheetPickerVariableColumn) sheetPickerVariableColumn.disabled = !spreadsheetColumns.length;
-  const applyButton = document.getElementById("sheet-picker-apply");
-  if (applyButton) applyButton.disabled = !sheetPlan?.file || !sheetPlan?.sheet || !sheetPlan?.emailColumn;
+  updateSheetPickerApplyButton();
   renderSheetSummary();
   renderVariableTags();
   renderPickerVariables();
@@ -570,10 +592,6 @@ async function loadSheetConnections() {
       const currentUrl = new URL(window.location.href);
       currentUrl.searchParams.delete("google_connection_id");
       window.history.replaceState({}, "", currentUrl);
-      if (sheetPlan && sheetPlan.connection_id !== activeScheduleDatabaseId) {
-        sheetPlan = { ...sheetPlan, connection_id: activeScheduleDatabaseId, file: null, sheet: null, columns: [], emailColumn: "", variableColumns: {} };
-        setSheetPlan(sheetPlan);
-      }
     }
     if (!sheetPlan && selected?.status === "active") {
       setSheetPlan({
@@ -682,8 +700,7 @@ async function loadSheetColumns(spreadsheetId, sheetId, headerRow) {
     if (sheetPickerVariableColumn) sheetPickerVariableColumn.disabled = !spreadsheetColumns.length;
     const addVariableButton = document.getElementById("sheet-picker-add-variable");
     if (addVariableButton) addVariableButton.disabled = !spreadsheetColumns.length;
-    const applyButton = document.getElementById("sheet-picker-apply");
-    if (applyButton) applyButton.disabled = !sheetPlan?.emailColumn;
+    updateSheetPickerApplyButton();
     setSheetPickerMessage(spreadsheetColumns.length
       ? "Choose the recipient email column. Add columns for any email variables."
       : "No column headers were found in this row.", !spreadsheetColumns.length);
@@ -957,6 +974,7 @@ function saveSheetsResumeState() {
     date: document.getElementById("cmp-date")?.value || "",
     time: document.getElementById("cmp-time")?.value || "09:00",
     spreadsheet: window.bzComposer.getSheetPlan?.() || null,
+    composerContext: window.bzComposer.getSheetsResumeContext?.() || null,
   }));
 }
 
@@ -1089,8 +1107,7 @@ document.getElementById("sheet-picker-create")?.addEventListener("click", async 
     button.disabled = false;
   }
 });
-sheetPickerConnection?.addEventListener("change", async () => {
-  const previousConnectionId = activeScheduleDatabaseId;
+sheetPickerConnection?.addEventListener("change", () => {
   activeScheduleDatabaseId = sheetPickerConnection.value || null;
   const selected = scheduleDatabaseConnections.find((connection) => connection.id === activeScheduleDatabaseId);
   const browseButton = document.getElementById("sheet-picker-browse");
@@ -1106,12 +1123,6 @@ sheetPickerConnection?.addEventListener("change", async () => {
     search: sheetPickerSearch?.value || "",
     connectionId: selected?.status === "active" ? activeScheduleDatabaseId : null,
   });
-  if (sheetPlan && previousConnectionId !== activeScheduleDatabaseId) {
-    sheetPlan.connection_id = activeScheduleDatabaseId;
-    if (sheetPlan.file?.id && activeScheduleDatabaseId && selected?.status === "active") {
-      await loadSheetTabs(sheetPlan.file.id);
-    }
-  }
 });
 document.getElementById("sheet-picker-disconnect")?.addEventListener("click", async () => {
   const connectionId = activeScheduleDatabaseId;
@@ -1176,9 +1187,9 @@ sheetPickerEmailColumn?.addEventListener("change", () => {
   if (!sheetPlan) return;
   sheetPlan.emailColumn = sheetPickerEmailColumn.value;
   renderSheetSummary();
-  const applyButton = document.getElementById("sheet-picker-apply");
-  if (applyButton) applyButton.disabled = !sheetPlan.emailColumn;
+  updateSheetPickerApplyButton();
 });
+sheetPickerVariableName?.addEventListener("input", updateSheetPickerApplyButton);
 document.getElementById("sheet-picker-add-variable")?.addEventListener("click", () => {
   if (!sheetPlan) return;
   const name = String(sheetPickerVariableName?.value || "").trim();
@@ -1197,6 +1208,7 @@ document.getElementById("sheet-picker-add-variable")?.addEventListener("click", 
   }
   sheetPlan.variableColumns = { ...(sheetPlan.variableColumns || {}), [name]: column };
   if (sheetPickerVariableName) sheetPickerVariableName.value = "";
+  updateSheetPickerApplyButton();
   renderVariableTags();
   renderPickerVariables();
   renderSheetSummary();
@@ -1206,6 +1218,10 @@ document.getElementById("sheet-picker-apply")?.addEventListener("click", () => {
   const selectedConnection = scheduleDatabaseConnections.find((connection) => connection.id === sheetPlan?.connection_id);
   if (!selectedConnection || selectedConnection.status !== "active") {
     setSheetPickerMessage("Choose an active Google Sheets account first.", true);
+    return;
+  }
+  if (selectedConnection.id !== activeScheduleDatabaseId) {
+    setSheetPickerMessage("Select the Google account that owns this spreadsheet, or choose a spreadsheet from the currently selected account.", true);
     return;
   }
   if (!sheetPlan?.file?.id || sheetPlan.sheet?.id === undefined || !sheetPlan.emailColumn) {
@@ -1411,6 +1427,7 @@ function renderRows() {
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
               </button>
               <div class="schedule-row-menu" hidden>
+                <button type="button" data-view-template>${scheduleMenuIcons.preview}<span>View template</span></button>
                 <button type="button" data-sidebar-toggle aria-pressed="false">Expand</button>
                 ${canEditSchedule ? `<button type="button" data-edit="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Edit</span></button>` : ""}
                 ${canCopySchedule ? `<button type="button" data-copy-schedule="${esc(row.id)}">${scheduleMenuIcons.edit}<span>Create copy</span></button>` : ""}
@@ -2024,6 +2041,44 @@ function openScheduleDetails(rowElement) {
   document.body.style.overflow = "hidden";
 }
 
+function showScheduleTemplatePreview(schedule) {
+  const previewColumn = document.getElementById("schedule-template-column");
+  const feedbackPlaceholder = document.getElementById("schedule-template-feedback");
+  const previewPanel = document.getElementById("schedule-template-preview");
+  const previewTitle = document.getElementById("schedule-template-preview-title");
+  const previewSubject = document.getElementById("schedule-template-preview-subject");
+  const previewFrame = document.getElementById("schedule-template-preview-frame");
+  const emptyMessage = document.getElementById("schedule-template-preview-empty");
+  if (!previewColumn || !feedbackPlaceholder || !previewPanel || !previewTitle || !previewSubject || !previewFrame || !emptyMessage) return;
+
+  const config = schedule.config || {};
+  const name = schedule.name || config.subject || "Untitled schedule";
+  const body = String(config.body || "").trim();
+  previewTitle.textContent = name;
+  previewSubject.textContent = config.subject ? `Subject: ${config.subject}` : "No subject";
+  previewFrame.title = `Mobile email preview for ${name}`;
+  feedbackPlaceholder.hidden = true;
+  previewPanel.hidden = false;
+
+  if (!body) {
+    previewFrame.removeAttribute("srcdoc");
+    previewFrame.hidden = true;
+    emptyMessage.textContent = "This schedule has no saved email template.";
+    emptyMessage.hidden = false;
+  } else {
+    const content = config.body_type === "text"
+      ? `<pre style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Arial,sans-serif;">${esc(body)}</pre>`
+      : body;
+    const isDocument = /^(?:<!doctype\s+html|<html\b)/i.test(content);
+    previewFrame.srcdoc = isDocument
+      ? content
+      : `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8"><style>html,body{margin:0;padding:0;width:100%;}body{overflow-wrap:anywhere;}img{max-width:100%;height:auto;}table{max-width:100%;}</style></head><body>${content}</body></html>`;
+    previewFrame.hidden = false;
+    emptyMessage.hidden = true;
+  }
+  previewColumn.dataset.scheduleId = String(schedule.id || "");
+}
+
 function closeScheduleDetails() {
   scheduleDetailOverlay?.classList.remove("open");
   scheduleDetailOverlay?.setAttribute("aria-hidden", "true");
@@ -2077,6 +2132,16 @@ jobRows?.addEventListener("click", async (event) => {
     }
     if (opening) positionScheduleMenu(menu, menuTrigger);
     menuTrigger.setAttribute("aria-expanded", String(opening));
+    event.stopPropagation();
+    return;
+  }
+
+  const templatePreviewButton = event.target.closest("[data-view-template]");
+  if (templatePreviewButton) {
+    const row = templatePreviewButton.closest("tr[data-schedule]");
+    const schedule = row ? JSON.parse(row.dataset.schedule || "null") : null;
+    if (schedule) showScheduleTemplatePreview(schedule);
+    closeScheduleMenus();
     event.stopPropagation();
     return;
   }
@@ -2487,6 +2552,13 @@ function payloadFor(draft, sender) {
       body: draft.body,
       body_type: "html",
       spreadsheet: draft.spreadsheet || null,
+      recipient_source: draft.spreadsheet
+        ? {
+          type: "database",
+          provider: "google_sheets",
+          connection_id: draft.spreadsheet.connection_id,
+        }
+        : { type: "manual" },
     },
   };
 
@@ -2723,6 +2795,7 @@ if (
       howSelect.value = state.how || "once";
       howSelect.dispatchEvent(new Event("change", { bubbles: true }));
       window.bzComposer.setSheetPlan?.(state.spreadsheet || null);
+      window.bzComposer.restoreSheetsResumeContext?.(state.composerContext);
     } catch (error) {
       showToast("error", `Could not restore the schedule draft: ${error.message}`);
     }

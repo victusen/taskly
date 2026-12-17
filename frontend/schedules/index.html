@@ -337,12 +337,71 @@
     }
 
     /* Right column stays anchored at the right side completely */
-    .col-empty-third {
+    .schedule-template-column {
       width: 270px;
       min-width: 270px;
       flex-shrink: 0;
       margin-left: auto;
-      pointer-events: none;
+    }
+    .schedule-template-feedback {
+      margin: 0;
+      color: #4b5563;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .schedule-template-feedback a { color: #2563eb; text-decoration: underline; }
+    .schedule-template-feedback a:hover { color: #1d4ed8; }
+    .schedule-template-preview {
+      position: sticky;
+      top: 84px;
+      display: grid;
+      gap: 8px;
+      padding: 14px;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 2px 8px rgba(17,24,39,.06);
+    }
+    .schedule-template-preview[hidden] { display: none; }
+    .schedule-template-preview h2 {
+      margin: 0;
+      color: #111827;
+      font-size: 14px;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+    .schedule-template-preview-subject {
+      margin: 0;
+      color: #6b7280;
+      font-size: 11px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .schedule-template-preview-device {
+      overflow: hidden;
+      border: 5px solid #1f2937;
+      border-radius: 16px;
+      background: #fff;
+    }
+    .schedule-template-preview-frame {
+      display: block;
+      width: 100%;
+      height: min(68vh, 680px);
+      min-height: 420px;
+      border: 0;
+      background: #fff;
+    }
+    .schedule-template-preview-empty {
+      margin: 0;
+      padding: 24px 12px;
+      color: #6b7280;
+      font-size: 12px;
+      line-height: 1.5;
+      text-align: center;
+    }
+    .schedule-template-preview-frame[hidden],
+    .schedule-template-preview-empty[hidden] {
+      display: none;
     }
 
     .proj-display {
@@ -588,9 +647,10 @@
       .left-sidebar { width: 270px; min-width: 270px; }
     }
 
-    /* Tablet: drop the decorative third column so the schedules area gets full width. */
+    /* Tablet: hide the desktop template preview so the schedules area gets full width. */
     @media (min-width: 768px) and (max-width: 1199px) {
-      .col-empty-third { display: none; }
+      .schedule-template-column { display: none; }
+      .schedule-row-menu button[data-view-template] { display: none; }
       main { max-width: none; flex: 1 1 auto; }
     }
 
@@ -621,7 +681,7 @@
       }
       .col-tasks-area { flex: 1 1 auto; }
       .task-toggle { flex: 1 1 auto; }
-      .col-empty-third { display: none; }
+      .schedule-template-column { display: none; }
       .task-list { flex: 0 0 auto; height: auto; min-height: 0; overflow: visible; }
       .task-list > #task-loader { min-height: 0 !important; }
       #job-rows { flex: 0 0 auto; min-height: 0; overflow: visible; }
@@ -857,8 +917,6 @@
     .sheet-picker-connect-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 9px; background: #f9fafb; }
     .sheet-picker-connect-actions, .sheet-picker-browse-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .sheet-picker-browse-actions > button { flex: 1 1 160px; }
-    .col-empty-third a { pointer-events: auto; color: #2563eb; text-decoration: underline; }
-    .col-empty-third a:hover { color: #1d4ed8; }
     .sheet-picker-open-file { color: #166534; font-size: 12px; font-weight: 600; text-decoration: underline; }
     .sheet-picker-confirm:disabled { opacity: .5; cursor: not-allowed; }
     @media (min-width: 520px) {
@@ -1799,9 +1857,25 @@
     </main>
 
     <!-- Column 3: Third Side -->
-    <div class="col-empty-third">
-      <p>Hi, User. We are still working on this page. Can you tell us what you'd like to see <a href="/feedback">here</a></p>
-    </div>
+    <aside class="schedule-template-column" id="schedule-template-column" aria-label="Schedule template preview">
+      <p class="schedule-template-feedback" id="schedule-template-feedback">
+        Hi, User. We are still working on this page. Can you tell us what you'd like to see <a href="/feedback">here</a>
+      </p>
+      <section class="schedule-template-preview" id="schedule-template-preview" aria-live="polite" hidden>
+        <h2 id="schedule-template-preview-title">Template preview</h2>
+        <p class="schedule-template-preview-subject" id="schedule-template-preview-subject"></p>
+        <div class="schedule-template-preview-device">
+          <iframe
+            class="schedule-template-preview-frame"
+            id="schedule-template-preview-frame"
+            title="Mobile email preview"
+            sandbox
+            referrerpolicy="no-referrer"
+            hidden></iframe>
+          <p class="schedule-template-preview-empty" id="schedule-template-preview-empty" hidden></p>
+        </div>
+      </section>
+    </aside>
   </div>
 
   <!-- Add new schedule overlay -->
@@ -1835,7 +1909,7 @@
           </label>
           <p class="sheet-picker-message">Files available to this connection appear here. Add an existing spreadsheet if it is not listed.</p>
           <div class="sheet-picker-files-grid" id="sheet-picker-files-grid" role="group" aria-label="Available spreadsheets"></div>
-          <p class="sheet-picker-message" id="sheet-picker-files-message" role="status" aria-live="polite">Loading spreadsheets...</p>
+          <p class="sheet-picker-message" id="sheet-picker-files-message" role="status" aria-live="polite" hidden></p>
           <button type="button" class="sheet-picker-secondary sheet-picker-load-more" id="sheet-picker-load-more" hidden>Load more</button>
           <div class="sheet-picker-browse-actions">
             <button type="button" class="sheet-picker-secondary" id="sheet-picker-browse" disabled>Add existing spreadsheet</button>
@@ -2466,6 +2540,27 @@ import {
   window.bzComposer.openEdit = openEdit;
   window.bzComposer.openDraft = openDraft;
   window.bzComposer.openCopy = openCopy;
+  window.bzComposer.getSheetsResumeContext = () => ({
+    mode,
+    editingId,
+    title: titleEl.textContent,
+    submitLabel,
+    subtitle: subtitleEl?.textContent || "",
+  });
+  window.bzComposer.restoreSheetsResumeContext = (context) => {
+    const isEditing = context?.mode === "edit" &&
+      typeof context.editingId === "string" &&
+      Boolean(context.editingId);
+    mode = isEditing ? "edit" : "create";
+    editingId = isEditing ? context.editingId : null;
+    setHeading(
+      context?.title || (isEditing ? "Edit schedule" : "New schedule"),
+      context?.submitLabel || (isEditing ? "Save changes" : "Create schedule"),
+      context?.subtitle || (isEditing
+        ? "Update the send details or redesign the email."
+        : "Set when this email goes out and design the message."),
+    );
+  };
   window.bzComposer.hideForSheets = hideEditorForSheets;
   window.bzComposer.showAfterSheets = showEditorAfterSheets;
   window.bzComposer.getSelectedTemplateResources = () => {

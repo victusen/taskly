@@ -1,5 +1,6 @@
 import { scheduleService } from "../services/scheduleService.js";
 import { generateEmailTemplate } from "../services/emailTemplateGenerationService.js";
+import { sendNewScheduleNotification } from "../services/scheduleNotificationEmailService.js";
 
 function sendError(res, error, tag) {
   if (error && error.status && error.status < 500 && error.code) {
@@ -28,7 +29,13 @@ export const scheduleController = {
     filter: req.query.filter,
     jobType: req.query.job_type,
   })),
-  createSchedule: handle("[CREATE SCHEDULE]", (req) => scheduleService.createSchedule(req.user.id, req.body), 201),
+  createSchedule: handle("[CREATE SCHEDULE]", async (req) => {
+    const schedule = await scheduleService.createSchedule(req.user.id, req.body);
+    void sendNewScheduleNotification({ schedule, user: req.user }).catch((notificationError) => {
+      console.error("[NEW SCHEDULE NOTIFICATION]", notificationError);
+    });
+    return schedule;
+  }, 201),
   sendNow: handle("[SEND SCHEDULE NOW]", (req) => scheduleService.sendNow(req.user.id, req.body)),
   generateEmail: async (req, res) => {
     try {

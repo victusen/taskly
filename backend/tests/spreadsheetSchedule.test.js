@@ -138,7 +138,13 @@ test("spreadsheet schedules reject mixed direct recipients, oversized ranges, an
   immediate.schedule_type = "immediate";
   delete immediate.scheduled_for;
   assert.throws(() => validateScheduleInput(immediate, now), (error) => Boolean(error.fieldErrors.spreadsheet));
-  assert.doesNotThrow(() => validateScheduleInput(immediate, now, { allowImmediateSpreadsheet: true }));
+  const readyToSend = validateScheduleInput(immediate, now, { allowImmediateSpreadsheet: true });
+  assert.deepEqual(readyToSend.config.recipients, []);
+  assert.deepEqual(readyToSend.config.recipient_source, {
+    type: "database",
+    provider: "google_sheets",
+    connection_id: "33333333-3333-4333-8333-333333333333",
+  });
 });
 
 test("spreadsheet substitutions escape HTML values and evaluate arithmetic safely", () => {
