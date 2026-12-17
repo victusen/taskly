@@ -857,6 +857,7 @@
     .sched-fields .cmp-field.full { grid-column: 1 / -1; }
     .cmp-recipient-input { position: relative; }
     .cmp-recipient-input .cmp-input { padding-right: 158px; }
+    .cmp-recipient-input.is-drag-over .cmp-input { border-style: dashed; border-color: #15803d; background: #f0fdf4; }
     .cmp-connect-database {
       position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
       display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px;
@@ -2039,6 +2040,7 @@ import {
   EMAIL_HTML_DOCUMENT_ERROR,
   validateEmailHtml,
 } from "../scripts/utils/emailHtmlDocument.js";
+import { parseRecipientCsv } from "../scripts/utils/recipientCsv.js";
 /* Job composer. Create mode sits where the empty state is. Edit mode moves the same composer under the job being edited. */
 (() => {
   const composer = document.getElementById("job-composer");
@@ -2054,6 +2056,7 @@ import {
   const useProjectNameButton = document.getElementById("cmp-use-project-name");
   const senderEmail = document.getElementById("cmp-mail-account-email");
   const recipientsInput = form.elements.namedItem("recipients");
+  const recipientsDropZone = recipientsInput?.closest(".cmp-recipient-input");
   const ccInput = form.elements.namedItem("cc");
   const bccInput = form.elements.namedItem("bcc");
   const subjectInput = form.elements.namedItem("subject");
@@ -2359,6 +2362,52 @@ import {
   dateInput.addEventListener("change", updateScheduleTimeConstraints);
   form.addEventListener("input", (event) => clearEditedFieldError(event.target));
   form.addEventListener("change", (event) => clearEditedFieldError(event.target));
+  if (recipientsInput && recipientsDropZone) {
+    const isFileDrag = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
+    const clearCsvDragState = () => recipientsDropZone.classList.remove("is-drag-over");
+
+    ["dragenter", "dragover"].forEach((eventName) => {
+      recipientsDropZone.addEventListener(eventName, (event) => {
+        if (!isFileDrag(event)) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+        recipientsDropZone.classList.add("is-drag-over");
+      });
+    });
+    recipientsDropZone.addEventListener("dragleave", (event) => {
+      if (event.relatedTarget instanceof Node && recipientsDropZone.contains(event.relatedTarget)) return;
+      clearCsvDragState();
+    });
+    recipientsDropZone.addEventListener("drop", async (event) => {
+      clearCsvDragState();
+      const files = Array.from(event.dataTransfer?.files || []);
+      if (!files.length) return;
+      event.preventDefault();
+      if (files.length !== 1) {
+        window.bzComposer.toast?.("error", "Drop one CSV file at a time.");
+        return;
+      }
+
+      const [file] = files;
+      if (!file.name.toLowerCase().endsWith(".csv") && file.type !== "text/csv") {
+        window.bzComposer.toast?.("error", "Only CSV files can be dropped here.");
+        return;
+      }
+      if (window.bzComposer.getSheetPlan?.()?.file?.id) {
+        window.bzComposer.toast?.("error", "Remove the selected spreadsheet recipients before using CSV recipients.");
+        return;
+      }
+
+      try {
+        const recipients = parseRecipientCsv(await file.text());
+        recipientsInput.value = recipients.join(", ");
+        recipientsInput.dispatchEvent(new Event("input", { bubbles: true }));
+        window.bzComposer.toast?.("success", `Loaded ${recipients.length} recipient${recipients.length === 1 ? "" : "s"} from CSV.`);
+      } catch (error) {
+        window.bzComposer.toast?.("error", error.message || "Could not read the CSV file.");
+      }
+    });
+  }
   mailAccountButton?.addEventListener("click", () => clearEditedFieldError(mailAccountButton));
   document.addEventListener("schedule-sheet-plan-change", () =>
     clearEditedFieldError(document.getElementById("sheet-plan-summary")),

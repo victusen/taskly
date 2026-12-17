@@ -171,7 +171,12 @@ test("Gemini receives the brief and selected resources in its generation request
     assert.match(generationRequest.config.systemInstruction, /restricted arithmetic grammar only/);
     assert.match(generationRequest.config.systemInstruction, /Do not mention the editor or hosting platform/i);
     assert.match(generationRequest.config.systemInstruction, /Return only a clean HTML fragment/i);
-    assert.match(generationRequest.config.systemInstruction, /Design qualities of Render.*YouTube.*Beehiiv/i);
+    assert.match(generationRequest.config.systemInstruction, /REFERENCE-INFORMED VISUAL PRINCIPLES/i);
+    assert.match(generationRequest.config.systemInstruction, /Do not default to a narrow white card/i);
+    assert.match(generationRequest.config.systemInstruction, /Give important phrases, names, dates, benefits, and action labels selective font weight/i);
+    assert.match(generationRequest.config.systemInstruction, /clearly distinguishable color with adequate contrast and an underline/i);
+    assert.match(generationRequest.config.systemInstruction, /On desktop, provide balanced outer and inner padding; on mobile, reduce horizontal padding/i);
+    assert.match(generationRequest.config.systemInstruction, /Never copy a reference email's wording, distinctive composition, brand identity/i);
     assert.match(generationRequest.config.systemInstruction, /A style block is allowed only for responsive progressive enhancement/i);
     assert.match(generationRequest.config.systemInstruction, /Do not use em dashes in recipient-facing copy/i);
     assert.match(generationRequest.config.systemInstruction, /svg, g, path, circle, rect, line, polyline, polygon/);
