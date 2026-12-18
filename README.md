@@ -9,6 +9,39 @@ Taskly (Bzade) is a scheduling web application that allows small business owners
 - **Email & SMTP Dispatch**: Securely connect Google OAuth Gmail accounts or custom SMTP servers to automate scheduled emails.
 - **Flexible Scheduling**: Support for one-time and recurring (daily, weekly, monthly, etc.) email schedules with live status tracking (Active, Paused, New).
 
+## API-key email sending
+
+Each API key can use a Gmail or SMTP mail account already connected to one of the owner's projects. Choose the sender from the API-key list in the dashboard. If no active sender is linked, Bzade ignores the payload's `to` value and emails a preview of the rendered content to the API-key owner's account email. The preview subject starts with `Preview of your email:`; if no subject is supplied, Bzade creates one.
+
+Send a direct email with:
+
+```http
+POST https://api.bzade.app/v1/emails/send
+Authorization: Bearer tsk_secret_YOUR_SECRET
+Content-Type: application/json
+```
+
+```json
+{
+  "to": ["person@example.com"],
+  "subject": "Welcome to Acme",
+  "html": "<html><body><h1>Welcome!</h1><p>Your account is ready.</p></body></html>",
+  "text": "Welcome! Your account is ready.",
+  "metadata": {
+    "campaign": "welcome",
+    "user_id": "usr_123"
+  }
+}
+```
+
+Provide at least one of `html` or `text`. With a linked sender, `to` must be a valid email address or an array of up to 3,001 addresses, and `subject` is required. Without a linked sender, `to` is ignored and can be omitted. Combined `html` and `text` content is limited to 512 KiB per request. HTML is sanitized before it is sent. The key's configured send delay applies to both routes.
+
+Each account has a lifetime allowance of 3,001 provider-accepted recipients shared across all its API keys. Requests reserve quota while queued; quota is consumed only for recipients accepted by the provider, and unused reservations are released on completion or failure. An exhausted allowance returns `429 API_RECIPIENT_LIMIT_REACHED`.
+
+Accepted requests return `202 Accepted` with a `delivery_id` and `scheduled_for` timestamp. Check processing with `GET https://api.bzade.app/v1/emails/{delivery_id}` using the same Bearer secret. Statuses are `pending`, `processing`, `sent`, `partial`, and `failed`. A sent count means the provider accepted those recipients; it does not confirm inbox delivery. The Recipients sent total in the dashboard counts provider-accepted recipients across that API key's sends.
+
+API-key delivery jobs are processed by the scheduler worker, so ensure the Render worker runs with `ENABLE_SCHEDULER=true`. Apply `backend/sql/api-key-email-delivery.sql` after `backend/sql/api-key-send-delay.sql` in Supabase. The original `backend/sql/api-keys.sql` is only needed if the API-key tables do not exist yet. The API server's JSON body limit is 2 MiB to accommodate recipient lists and email content.
+
 ## Architecture
 
 - **Frontend**: Vanilla JavaScript modules, responsive CSS design, UI toast notifications, and Supabase client authentication.

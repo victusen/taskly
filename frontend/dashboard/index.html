@@ -504,26 +504,82 @@
     .api-key-backdrop.open { display: flex; }
     .api-key-dialog {
       width: min(100%, 700px); max-height: calc(100vh - 32px); max-height: min(calc(100dvh - 32px), 680px); overflow-y: auto;
-      padding: 26px; border: 1px solid #e5e7eb; border-radius: 14px;
+      padding: 26px; border: 1px solid #d1d5db; border-radius: 14px;
       background: #fff; box-shadow: 0 20px 55px rgba(17, 24, 39, .18);
       color: #17211b; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     }
     .api-key-header { display: flex; align-items: center; gap: 12px; }
     .api-key-header h2 { flex: 1; font-size: 20px; line-height: 1.3; font-weight: 650; }
-    .api-key-header-actions { display: flex; align-items: center; gap: 8px; }
-    .api-key-header-create {
-      min-height: 38px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px;
-      background: #fff; color: #344054; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
-    }
-    .api-key-header-create:hover { background: #f9fafb; }
     .api-key-back-button {
       display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
       padding: 0; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; color: #344054; cursor: pointer;
     }
-    .api-key-header-create[hidden], .api-key-back-button[hidden] { display: none !important; }
+    .api-key-back-button[hidden] { display: none !important; }
     .api-key-back-button svg { width: 17px; height: 17px; }
     .api-key-list-view[hidden], .api-key-create-view[hidden] { display: none !important; }
-    .api-key-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; margin-top: 20px; }
+    .api-key-list {
+      width: 100%; min-height: 270px; max-height: 360px; overflow: auto; margin-top: 20px;
+    }
+    .api-key-list.is-empty, .api-key-list.is-loading, .api-key-list.is-error {
+      display: flex; align-items: center; justify-content: center;
+    }
+    .api-key-empty-state {
+      display: flex; min-height: 270px; flex-direction: column; align-items: center; justify-content: center;
+      width: 100%; padding: 24px 20px; text-align: center;
+    }
+    .api-key-empty-icon {
+      display: grid; width: 46px; height: 46px; margin-bottom: 14px; place-items: center;
+      border: 1px solid #eaecf0; border-radius: 50%; background: #f9fafb; color: #667085;
+    }
+    .api-key-empty-icon svg { width: 22px; height: 22px; }
+    .api-key-empty-state h3 { margin: 0; color: #344054; font-size: 15px; font-weight: 650; }
+    .api-key-empty-state p, .api-key-loading {
+      max-width: 340px; margin: 6px 0 0; color: #667085; font-size: 13px; line-height: 1.5;
+    }
+    .api-key-list.is-error p { margin: 0; color: #667085; font-size: 13px; text-align: center; }
+    .api-key-quota { margin: 0 0 12px; color: #667085; font-size: 12px; }
+    .api-key-table { width: 100%; min-width: 980px; border-collapse: collapse; text-align: left; }
+    .api-key-table th, .api-key-table td { padding: 11px 12px; border-bottom: 1px solid #eaecf0; vertical-align: middle; }
+    .api-key-table th { background: #f9fafb; color: #667085; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .api-key-table td { color: #344054; font-size: 12px; }
+    .api-key-table th:first-child, .api-key-table td:first-child { padding-left: 14px; }
+    .api-key-table tr:last-child td { border-bottom: 0; }
+    .api-key-table-key { display: grid; justify-items: start; gap: 5px; }
+    .api-key-table .api-key-item-name { overflow-wrap: anywhere; white-space: normal; }
+    .api-key-table .api-key-status { padding: 2px 6px; border-radius: 999px; background: #ecfdf3; font-size: 10px; }
+    .api-key-table .api-key-status.is-revoked { background: #fef3f2; }
+    .api-key-table .api-key-public-row { min-width: 0; margin: 0; }
+    .api-key-table .api-key-public { max-width: 145px; }
+    .api-key-send-delay { display: block; min-width: 120px; color: #344054; line-height: 1.45; }
+    .api-key-sender-select, .api-key-project-select {
+      display: block; width: 225px; max-width: 100%; padding: 8px 26px 8px 9px;
+      border: 1px solid #d0d5dd; border-radius: 7px; background: #fff; color: #344054;
+      font: inherit; font-size: 11px;
+    }
+    .api-key-project-select { width: 180px; margin-top: 6px; }
+    .api-key-sender-select:focus, .api-key-project-select:focus {
+      outline: 3px solid rgba(22, 163, 74, .15); border-color: #16a34a;
+    }
+    .api-key-connect-link {
+      display: inline-block; margin-top: 6px; color: #15803d; font-size: 11px; text-decoration: none;
+    }
+    .api-key-connect-link:hover { text-decoration: underline; }
+    .api-key-connect-link.is-disabled { color: #98a2b3; }
+    .api-key-list-actions {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-top: 16px; padding-top: 16px; border-top: 1px solid #eaecf0;
+    }
+    .api-key-list-create, .api-key-list-cancel {
+      display: inline-flex; min-height: 40px; align-items: center; justify-content: center;
+      padding: 9px 14px; border: 1px solid #d1d5db; border-radius: 8px;
+      font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .api-key-list-create { border-color: #111827; background: #111827; color: #fff; }
+    .api-key-list-create:hover { border-color: #000; background: #000; }
+    .api-key-list-create:focus-visible { outline: 3px solid rgba(17, 24, 39, .25); outline-offset: 2px; }
+    .api-key-list-create:disabled { cursor: wait; opacity: .65; }
+    .api-key-list-cancel { background: #fff; color: #344054; }
+    .api-key-list-cancel:hover { background: #f9fafb; }
     .api-key-create-fields {
       display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 18px 24px; margin-top: 26px;
@@ -558,10 +614,7 @@
     .api-key-create:disabled { cursor: wait; opacity: .65; }
     .api-key-upgrade { background: #16a34a; color: #fff; }
     .api-key-upgrade:hover { background: #15803d; }
-    .api-key-list-empty { color: #667085; font-size: 13px; }
-    .api-key-item { min-width: 0; padding: 10px; border: 1px solid #eaecf0; border-radius: 8px; }
-    .api-key-item-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
-    .api-key-item-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .api-key-item-name { font-weight: 600; }
     .api-key-status { flex: 0 0 auto; color: #15803d; font-size: 11px; text-transform: capitalize; }
     .api-key-status.is-revoked { color: #b42318; }
     .api-key-public-row { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
@@ -583,7 +636,6 @@
     @media (max-width: 560px) {
       .api-key-dialog { padding: 20px 16px; border-radius: 12px; }
       .api-key-header h2 { font-size: 18px; }
-      .api-key-header-create { padding: 7px 9px; font-size: 12px; }
       .api-key-create-fields { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 22px; }
       .api-key-delay-fields { grid-column: 1; }
       .api-key-form-error { grid-column: 1; margin: -8px 0 0; }
@@ -1140,12 +1192,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h12"/></svg>
         </button>
         <h2 id="api-key-title">API keys</h2>
-        <div class="api-key-header-actions">
-          <button type="button" class="api-key-header-create" id="api-key-open-create">Create API key</button>
-          <button type="button" class="close-btn" id="api-key-modal-close" aria-label="Close API key dialog">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg>
-          </button>
-        </div>
       </div>
       <div class="api-key-list-view" id="api-key-list-view">
         <div class="api-key-secret-panel" id="api-key-secret-panel" role="status" hidden>
@@ -1155,9 +1201,13 @@
             <button type="button" class="api-key-copy" id="api-key-copy">Copy</button>
           </div>
         </div>
-        <div class="api-key-list" id="api-key-list" aria-live="polite">
-          <p class="api-key-list-empty">Loading your keys…</p>
+        <div class="api-key-list is-loading" id="api-key-list" aria-live="polite">
+          <p class="api-key-loading">Loading your keys…</p>
         </div>
+        <footer class="api-key-list-actions">
+          <button type="button" class="api-key-list-create" id="api-key-open-create">Create API key</button>
+          <button type="button" class="api-key-list-cancel" id="api-key-cancel">Cancel</button>
+        </footer>
       </div>
       <div class="api-key-create-view" id="api-key-create-view" hidden>
         <form id="api-key-form" class="api-key-create-fields">

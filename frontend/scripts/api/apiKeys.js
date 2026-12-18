@@ -8,6 +8,28 @@ export async function listApiKeys() {
   return response.data.api_keys;
 }
 
+export async function listApiKeyEmailConnections() {
+  const response = await authenticatedFetch("/api/api-keys/email-connections");
+  if (!Array.isArray(response.data?.connections) || !Array.isArray(response.data?.projects)) {
+    throw new Error("The API returned an invalid mail account list.");
+  }
+  return response.data;
+}
+
+export async function setApiKeyEmailConnection(apiKeyId, emailConnectionId) {
+  const response = await authenticatedFetch(
+    `/api/api-keys/${encodeURIComponent(apiKeyId)}/email-connection`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ email_connection_id: emailConnectionId }),
+    },
+  );
+  if (!response.data?.api_key) {
+    throw new Error("The API did not confirm the sender connection.");
+  }
+  return response.data.api_key;
+}
+
 export async function createApiKey(apiName, { sendDelayValue = 0, sendDelayUnit = "second" } = {}) {
   const response = await authenticatedFetch("/api/api-keys", {
     method: "POST",

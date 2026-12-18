@@ -14,6 +14,7 @@ import invitationRoute from "./routes/invitationRoute.js";
 import dashboardRoute from "./routes/dashboardRoute.js";
 import emailAssetRoute from "./routes/emailAssetRoute.js";
 import apiKeyRoute from "./routes/apiKeyRoute.js";
+import apiEmailRoute from "./routes/apiEmailRoute.js";
 import { startScheduler } from "./workers/startScheduler.js";
 import { getPlannerStatus } from "./workers/planDay.js";
 import { getBillingExpiryStatus } from "./workers/expireBillingPlans.js";
@@ -80,7 +81,7 @@ app.set("trust proxy", 2);
 app.use(helmet());
 app.use(apiActionLogger);
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 120 }));
-app.use(express.json({ limit: "512kb" }));
+app.use(express.json({ limit: "2mb" }));
 
 app.get('/', async (req, res) => {
   try {
@@ -122,8 +123,16 @@ app.use("/api/invitations", invitationRoute);
 app.use("/api/dashboard", dashboardRoute);
 app.use("/api/email-assets", emailAssetRoute);
 app.use("/api/api-keys", apiKeyRoute);
+app.use("/v1/emails", apiEmailRoute);
 
 app.use((err, req, res, next) => {
+  if (err?.type === "entity.too.large") {
+    return res.status(413).json({
+      success: false,
+      code: "REQUEST_BODY_TOO_LARGE",
+      message: "The request body exceeds the 2 MiB limit.",
+    });
+  }
   console.error("[UNHANDLED]", err);
   res.status(500).json({ success: false, code: "SERVER_ERROR", message: "Something went wrong. Please try again." });
 });

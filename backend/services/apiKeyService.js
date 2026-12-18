@@ -50,10 +50,35 @@ export function normalizeSendDelay(value, unit) {
   return value * unitConfig.seconds;
 }
 
+export async function authenticateApiKey(secret, database = supabase) {
+  if (typeof secret !== "string" || !/^tsk_secret_[A-Za-z0-9_-]{43}$/.test(secret)) {
+    return null;
+  }
+  const secretHash = createHash("sha256").update(secret).digest("hex");
+  const { data: secretRecord, error: secretError } = await database
+    .from("api_key_secrets")
+    .select("api_key_id")
+    .eq("secret_hash", secretHash)
+    .maybeSingle();
+
+  if (secretError) throw secretError;
+  if (!secretRecord?.api_key_id) return null;
+
+  const { data: apiKey, error: keyError } = await database
+    .from("api_keys")
+    .select("id, user_id, api_name, status, send_delay_seconds, email_connection_id")
+    .eq("id", secretRecord.api_key_id)
+    .maybeSingle();
+
+  if (keyError) throw keyError;
+  if (!apiKey || apiKey.status !== "active") return null;
+  return apiKey;
+}
+
 export async function listUserApiKeys(userId, database = supabase) {
   const { data, error } = await database
     .from("api_keys")
-    .select("id, api_name, public_key, status, created_at, last_used_at, send_delay_seconds")
+    .select("id, api_name, public_key, status, created_at, last_used_at, send_delay_seconds, email_connection_id, successful_recipient_count")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
@@ -62,6 +87,94 @@ export async function listUserApiKeys(userId, database = supabase) {
     throw new Error("Supabase returned an invalid API key list.");
   }
 
+  return data;
+}
+
+export async function listUserApiKeyEmailConnections(userId, database = supabase) {
+  const { data: projects, error: projectError } = await database
+    .from("projects")
+    .select("id, project_name, status")
+    .eq("user_id", userId)
+    .in("status", ["active", "paused"])
+    .order("created_at", { ascending: true });
+
+  if (projectError) throw projectError;
+  if (!Array.isArray(projects) || projects.length === 0) {
+    return { connections: [], projects: [] };
+  }
+
+  const projectNames = new Map(projects.map((project) => [project.id, project.project_name]));
+  const { data: connections, error: connectionError } = await database
+    .from("email_connections")
+    .select("id, project_id, provider, connection_type, email_address, status")
+    .in("project_id", projects.map((project) => project.id))
+    .order("created_at", { ascending: false });
+
+  if (connectionError) throw connectionError;
+  if (!Array.isArray(connections)) {
+    throw new Error("Supabase returned an invalid mail account list.");
+  }
+  return {
+    connections: connections.map((connection) => ({
+      ...connection,
+      project_name: projectNames.get(connection.project_id) || "Project",
+    })),
+    projects,
+  };
+}
+
+export async function setUserApiKeyEmailConnection(userId, apiKeyId, emailConnectionId, database = supabase) {
+  const { data: key, error: keyError } = await database
+    .from("api_keys")
+    .select("id")
+    .eq("id", apiKeyId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (keyError) throw keyError;
+  if (!key) throw new ApiKeyServiceError(404, "API_KEY_NOT_FOUND", "API key not found.");
+
+  if (emailConnectionId !== null) {
+    if (typeof emailConnectionId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(emailConnectionId)) {
+      throw new ApiKeyServiceError(400, "INVALID_EMAIL_CONNECTION", "Choose a valid mail account.");
+    }
+
+    const { data: connection, error: connectionError } = await database
+      .from("email_connections")
+      .select("id, project_id, connection_type, status")
+      .eq("id", emailConnectionId)
+      .maybeSingle();
+
+    if (connectionError) throw connectionError;
+    if (!connection || connection.status !== "active" ||
+        !["oauth2", "smtp"].includes(connection.connection_type)) {
+      throw new ApiKeyServiceError(400, "INVALID_EMAIL_CONNECTION", "Choose an active Gmail or SMTP mail account.");
+    }
+
+    const { data: project, error: projectError } = await database
+      .from("projects")
+      .select("id")
+      .eq("id", connection.project_id)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (projectError) throw projectError;
+    if (!project) {
+      throw new ApiKeyServiceError(400, "INVALID_EMAIL_CONNECTION", "Choose a mail account connected to one of your projects.");
+    }
+  }
+
+  const { data, error } = await database
+    .from("api_keys")
+    .update({ email_connection_id: emailConnectionId })
+    .eq("id", apiKeyId)
+    .eq("user_id", userId)
+    .select("id, email_connection_id")
+    .single();
+
+  if (error) throw error;
+  if (!data) throw new Error("Supabase returned an invalid API key record.");
   return data;
 }
 
@@ -83,7 +196,7 @@ export async function createUserApiKey(userId, options = {}, database = supabase
       public_key: publicKey,
       send_delay_seconds: sendDelaySeconds,
     })
-    .select("id, api_name, public_key, status, created_at, last_used_at, send_delay_seconds")
+    .select("id, api_name, public_key, status, created_at, last_used_at, send_delay_seconds, email_connection_id, successful_recipient_count")
     .single();
 
   if (keyError) throw keyError;

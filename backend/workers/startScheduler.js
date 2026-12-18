@@ -6,6 +6,10 @@ import { planDay } from "./planDay.js";
 import { stopAll } from "./scheduleQueue.js";
 import { expireBillingPlans } from "./expireBillingPlans.js";
 import { resetPlanUsage } from "./resetPlanUsage.js";
+import {
+  startApiEmailDeliveryWorker,
+  stopApiEmailDeliveryWorker,
+} from "./apiEmailDeliveryWorker.js";
 
 const plannerJobs = [];
 
@@ -49,6 +53,7 @@ export async function startScheduler() {
   console.log("[SCHEDULER] running");
   await checkExpiredPlans("startup");
   await checkPlanUsagePeriods("startup");
+  startApiEmailDeliveryWorker();
 }
 
 export function stopScheduler() {
@@ -56,6 +61,7 @@ export function stopScheduler() {
     job.stop();
   }
   stopAll();
+  stopApiEmailDeliveryWorker();
 }
 
 // Graceful shutdown: stop all timers so the process exits cleanly.

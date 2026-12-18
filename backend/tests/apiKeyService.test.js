@@ -7,9 +7,10 @@ import {
   listUserApiKeys,
   normalizeApiKeyName,
   normalizeSendDelay,
+  setUserApiKeyEmailConnection,
 } from "../services/apiKeyService.js";
 
-function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "tsk_pub_1", status: "active", send_delay_seconds: 300 }, errors = {} } = {}) {
+function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "tsk_pub_1", status: "active", send_delay_seconds: 300, successful_recipient_count: 7 }, errors = {} } = {}) {
   const calls = [];
   const database = {
     from(table) {
@@ -76,7 +77,7 @@ test("lists only the signed-in user's key metadata", async () => {
   assert.equal(apiKeys.length, 1);
   assert.deepEqual(calls, [
     ["from", "api_keys"],
-    ["select", "id, api_name, public_key, status, created_at, last_used_at, send_delay_seconds"],
+    ["select", "id, api_name, public_key, status, created_at, last_used_at, send_delay_seconds, email_connection_id, successful_recipient_count"],
     ["eq", "user_id", "user-1"],
     ["order", "created_at", { ascending: false }],
   ]);
@@ -150,4 +151,62 @@ test("removes the key record if its secret hash cannot be stored", async () => {
     secretError,
   );
   assert.ok(calls.some(([type, table]) => type === "delete" && table === "api_keys"));
+});
+
+test("links only active mail accounts belonging to the API key owner", async () => {
+  const key = { id: "00000000-0000-4000-8000-000000000001" };
+  const connection = {
+    id: "00000000-0000-4000-8000-000000000002",
+    project_id: "00000000-0000-4000-8000-000000000003",
+    connection_type: "smtp",
+    status: "active",
+  };
+  const calls = [];
+  const database = {
+    from(table) {
+      const query = {
+        select(columns) {
+          calls.push(["select", table, columns]);
+          return query;
+        },
+        update(values) {
+          calls.push(["update", table, values]);
+          return query;
+        },
+        eq(column, value) {
+          calls.push(["eq", table, column, value]);
+          return query;
+        },
+        async maybeSingle() {
+          if (table === "api_keys") return { data: key, error: null };
+          if (table === "email_connections") return { data: connection, error: null };
+          return { data: null, error: null };
+        },
+        async single() {
+          return { data: { id: key.id, email_connection_id: connection.id }, error: null };
+        },
+      };
+      return query;
+    },
+  };
+
+  await assert.rejects(
+    setUserApiKeyEmailConnection("user-1", key.id, connection.id, database),
+    (error) => error.code === "INVALID_EMAIL_CONNECTION",
+  );
+  assert.equal(calls.some(([type]) => type === "update"), false);
+
+  const ownerDatabase = {
+    ...database,
+    from(table) {
+      if (table !== "projects") return database.from(table);
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() { return { data: { id: connection.project_id }, error: null }; },
+      };
+    },
+  };
+  const linked = await setUserApiKeyEmailConnection("user-1", key.id, connection.id, ownerDatabase);
+  assert.deepEqual(linked, { id: key.id, email_connection_id: connection.id });
 });
