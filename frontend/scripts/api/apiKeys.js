@@ -8,10 +8,14 @@ export async function listApiKeys() {
   return response.data.api_keys;
 }
 
-export async function createApiKey(apiName) {
+export async function createApiKey(apiName, { sendDelayValue = 0, sendDelayUnit = "second" } = {}) {
   const response = await authenticatedFetch("/api/api-keys", {
     method: "POST",
-    body: JSON.stringify({ api_name: apiName }),
+    body: JSON.stringify({
+      api_name: apiName,
+      send_delay_value: sendDelayValue,
+      send_delay_unit: sendDelayUnit,
+    }),
   });
   if (!response.data?.api_key?.secret) {
     throw new Error("The API did not return the new API key secret.");

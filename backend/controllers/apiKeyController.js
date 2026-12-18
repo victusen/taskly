@@ -35,7 +35,7 @@ export const apiKeyController = {
 
   async create(req, res) {
     try {
-      const apiKey = await createUserApiKey(req.user.id, req.body?.api_name);
+      const apiKey = await createUserApiKey(req.user.id, req.body);
       return res.status(201).json({ success: true, data: { api_key: apiKey } });
     } catch (error) {
       return sendApiKeyError(res, error, "CREATE");

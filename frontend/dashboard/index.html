@@ -508,19 +508,42 @@
       background: #fff; box-shadow: 0 20px 55px rgba(17, 24, 39, .18);
       color: #17211b; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     }
-    .api-key-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
-    .api-key-header h2 { font-size: 20px; line-height: 1.3; font-weight: 650; }
-    .api-key-content {
-      display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
-      gap: 26px; margin-top: 20px;
+    .api-key-header { display: flex; align-items: center; gap: 12px; }
+    .api-key-header h2 { flex: 1; font-size: 20px; line-height: 1.3; font-weight: 650; }
+    .api-key-header-actions { display: flex; align-items: center; gap: 8px; }
+    .api-key-header-create {
+      min-height: 38px; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 8px;
+      background: #fff; color: #344054; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
     }
-    .api-key-create-section { min-width: 0; }
+    .api-key-header-create:hover { background: #f9fafb; }
+    .api-key-back-button {
+      display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+      padding: 0; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; color: #344054; cursor: pointer;
+    }
+    .api-key-header-create[hidden], .api-key-back-button[hidden] { display: none !important; }
+    .api-key-back-button svg { width: 17px; height: 17px; }
+    .api-key-list-view[hidden], .api-key-create-view[hidden] { display: none !important; }
+    .api-key-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; margin-top: 20px; }
+    .api-key-create-fields {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 24px; margin-top: 26px;
+    }
+    .api-key-field { min-width: 0; }
     .api-key-label { display: block; margin-bottom: 6px; color: #344054; font-size: 13px; font-weight: 600; }
-    .api-key-name {
+    .api-key-control {
       width: 100%; padding: 10px 12px; border: 1px solid #d0d5dd; border-radius: 8px;
       background: #fff; color: #101828; font: inherit; font-size: 14px;
     }
-    .api-key-name:focus { outline: 3px solid rgba(22, 163, 74, .15); border-color: #16a34a; }
+    .api-key-control:focus { outline: 3px solid rgba(22, 163, 74, .15); border-color: #16a34a; }
+    .api-key-control[aria-invalid="true"] { border-color: #f59e0b; }
+    .api-key-delay-fields { display: flex; grid-column: 2; gap: 8px; min-width: 0; }
+    .api-key-delay-value { flex: 1 1 45%; min-width: 0; }
+    .api-key-delay-unit { flex: 1 1 55%; min-width: 0; }
+    .api-key-form-error {
+      grid-column: 1 / -1; margin: -8px 0 0; padding: 9px 10px; border: 1px solid #fed7aa;
+      border-radius: 8px; background: #fff7ed; color: #9a3412; font-size: 12px; line-height: 1.45;
+    }
+    .api-key-form-error[hidden], .api-key-delay-fields[hidden] { display: none !important; }
     .api-key-actions {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       margin-top: 20px; padding-top: 16px; border-top: 1px solid #eaecf0;
@@ -535,9 +558,6 @@
     .api-key-create:disabled { cursor: wait; opacity: .65; }
     .api-key-upgrade { background: #16a34a; color: #fff; }
     .api-key-upgrade:hover { background: #15803d; }
-    .api-key-list-section { min-width: 0; padding-left: 24px; border-left: 1px solid #eaecf0; }
-    .api-key-list-heading { margin-bottom: 9px; color: #344054; font-size: 13px; font-weight: 650; }
-    .api-key-list { display: flex; flex-direction: column; gap: 8px; max-height: 150px; overflow-y: auto; }
     .api-key-list-empty { color: #667085; font-size: 13px; }
     .api-key-item { min-width: 0; padding: 10px; border: 1px solid #eaecf0; border-radius: 8px; }
     .api-key-item-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
@@ -562,8 +582,11 @@
     }
     @media (max-width: 560px) {
       .api-key-dialog { padding: 20px 16px; border-radius: 12px; }
-      .api-key-content { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-      .api-key-list-section { padding: 18px 0 0; border-top: 1px solid #eaecf0; border-left: 0; }
+      .api-key-header h2 { font-size: 18px; }
+      .api-key-header-create { padding: 7px 9px; font-size: 12px; }
+      .api-key-create-fields { grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 22px; }
+      .api-key-delay-fields { grid-column: 1; }
+      .api-key-form-error { grid-column: 1; margin: -8px 0 0; }
       .api-key-actions { gap: 8px; }
       .api-key-create, .api-key-upgrade { flex: 1; padding: 8px; font-size: 12px; }
     }
@@ -1113,36 +1136,58 @@
   <div class="api-key-backdrop" id="api-key-modal" aria-hidden="true">
     <section class="api-key-dialog" role="dialog" aria-modal="true" aria-labelledby="api-key-title">
       <div class="api-key-header">
-        <h2 id="api-key-title">Create API key</h2>
-        <button type="button" class="close-btn" id="api-key-modal-close" aria-label="Close API key dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg>
+        <button type="button" class="api-key-back-button" id="api-key-back" aria-label="Back to API keys" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/><path d="M9 12h12"/></svg>
         </button>
+        <h2 id="api-key-title">API keys</h2>
+        <div class="api-key-header-actions">
+          <button type="button" class="api-key-header-create" id="api-key-open-create">Create API key</button>
+          <button type="button" class="close-btn" id="api-key-modal-close" aria-label="Close API key dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m18 6-12 12M6 6l12 12"/></svg>
+          </button>
+        </div>
       </div>
-      <div class="api-key-content">
-        <div class="api-key-create-section">
-          <form id="api-key-form">
-            <label class="api-key-label" for="api-key-name">Key name</label>
-            <input class="api-key-name" id="api-key-name" name="api_name" type="text" maxlength="100" placeholder="e.g. Production integration" autocomplete="off" required>
-          </form>
-          <div class="api-key-secret-panel" id="api-key-secret-panel" role="status" hidden>
-            <strong>Copy your secret now.</strong> It cannot be viewed again after closing this dialog.
-            <div class="api-key-secret-row">
-              <code class="api-key-secret-value" id="api-key-secret-value"></code>
-              <button type="button" class="api-key-copy" id="api-key-copy">Copy</button>
-            </div>
+      <div class="api-key-list-view" id="api-key-list-view">
+        <div class="api-key-secret-panel" id="api-key-secret-panel" role="status" hidden>
+          <strong>Copy your secret now.</strong> It cannot be viewed again after closing this dialog.
+          <div class="api-key-secret-row">
+            <code class="api-key-secret-value" id="api-key-secret-value"></code>
+            <button type="button" class="api-key-copy" id="api-key-copy">Copy</button>
           </div>
         </div>
-        <section class="api-key-list-section" aria-labelledby="api-key-list-heading">
-          <h3 class="api-key-list-heading" id="api-key-list-heading">Your API keys</h3>
-          <div class="api-key-list" id="api-key-list" aria-live="polite">
-            <p class="api-key-list-empty">Loading your keys…</p>
-          </div>
-        </section>
+        <div class="api-key-list" id="api-key-list" aria-live="polite">
+          <p class="api-key-list-empty">Loading your keys…</p>
+        </div>
       </div>
-      <footer class="api-key-actions">
-        <a class="api-key-upgrade" href="/account/billing">Upgrade</a>
-        <button class="api-key-create" id="api-key-create" type="submit" form="api-key-form">Create key</button>
-      </footer>
+      <div class="api-key-create-view" id="api-key-create-view" hidden>
+        <form id="api-key-form" class="api-key-create-fields">
+          <div class="api-key-field">
+            <label class="api-key-label" for="api-key-name">Key name</label>
+            <input class="api-key-control" id="api-key-name" name="api_name" type="text" maxlength="100" placeholder="e.g. Production integration" autocomplete="off" required>
+          </div>
+          <div class="api-key-field">
+            <label class="api-key-label" for="api-key-send-mode">When should email be sent?</label>
+            <select class="api-key-control" id="api-key-send-mode" name="send_mode">
+              <option value="immediate">Immediately</option>
+              <option value="delayed">After a delay</option>
+            </select>
+          </div>
+          <div class="api-key-delay-fields" id="api-key-delay-fields" hidden>
+            <input class="api-key-control api-key-delay-value" id="api-key-delay-value" type="number" step="any" inputmode="numeric" placeholder="Enter a number" aria-label="Delay amount">
+            <select class="api-key-control api-key-delay-unit" id="api-key-delay-unit" aria-label="Delay unit">
+              <option value="second">Seconds</option>
+              <option value="minute" selected>Minutes</option>
+              <option value="hour">Hours</option>
+              <option value="day">Days</option>
+            </select>
+          </div>
+          <p class="api-key-form-error" id="api-key-form-error" role="alert" hidden></p>
+        </form>
+        <footer class="api-key-actions">
+          <a class="api-key-upgrade" href="/account/billing">Upgrade</a>
+          <button class="api-key-create" id="api-key-create" type="submit" form="api-key-form">Create key</button>
+        </footer>
+      </div>
     </section>
   </div>
 

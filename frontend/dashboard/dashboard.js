@@ -64,9 +64,19 @@ const settingsMembersSection = document.getElementById("settings-members-section
 const settingsMembersList = document.getElementById("settings-members-list");
 const settingsInviteBtn = document.getElementById("settings-invite-btn");
 const apiKeyModal = document.getElementById("api-key-modal");
+const apiKeyListView = document.getElementById("api-key-list-view");
+const apiKeyCreateView = document.getElementById("api-key-create-view");
+const apiKeyHeaderTitle = document.getElementById("api-key-title");
+const apiKeyOpenCreateButton = document.getElementById("api-key-open-create");
+const apiKeyBackButton = document.getElementById("api-key-back");
 const apiKeyNameInput = document.getElementById("api-key-name");
 const apiKeyForm = document.getElementById("api-key-form");
 const apiKeyCreateButton = document.getElementById("api-key-create");
+const apiKeySendMode = document.getElementById("api-key-send-mode");
+const apiKeyDelayFields = document.getElementById("api-key-delay-fields");
+const apiKeyDelayValue = document.getElementById("api-key-delay-value");
+const apiKeyDelayUnit = document.getElementById("api-key-delay-unit");
+const apiKeyFormError = document.getElementById("api-key-form-error");
 const apiKeyList = document.getElementById("api-key-list");
 const apiKeySecretPanel = document.getElementById("api-key-secret-panel");
 const apiKeySecretValue = document.getElementById("api-key-secret-value");
@@ -172,9 +182,23 @@ function renderApiKeys(apiKeys) {
           <code class="api-key-public" title="${escapeHtml(key.public_key)}">${escapeHtml(key.public_key)}</code>
           <button type="button" class="api-key-copy" data-copy-public-key="${escapeHtml(key.public_key)}">Copy ID</button>
         </div>
+        <span class="api-key-list-empty">${escapeHtml(formatApiKeySendDelay(key.send_delay_seconds))}</span>
         <span class="api-key-list-empty">Created ${escapeHtml(createdLabel)}</span>
       </article>`;
   }).join("");
+}
+
+function formatApiKeySendDelay(seconds) {
+  if (!Number.isSafeInteger(seconds) || seconds === 0) return "Sends immediately";
+  const units = [
+    { seconds: 86400, label: "day" },
+    { seconds: 3600, label: "hour" },
+    { seconds: 60, label: "minute" },
+  ];
+  const unit = units.find((candidate) => seconds % candidate.seconds === 0);
+  if (!unit) return `Sends after ${seconds} seconds`;
+  const amount = seconds / unit.seconds;
+  return `Sends after ${amount} ${unit.label}${amount === 1 ? "" : "s"}`;
 }
 
 async function loadApiKeys() {
@@ -194,6 +218,45 @@ async function loadApiKeys() {
   }
 }
 
+function showApiKeyListView() {
+  if (apiKeyListView) apiKeyListView.hidden = false;
+  if (apiKeyCreateView) apiKeyCreateView.hidden = true;
+  if (apiKeyHeaderTitle) apiKeyHeaderTitle.textContent = "API keys";
+  if (apiKeyOpenCreateButton) apiKeyOpenCreateButton.hidden = false;
+  if (apiKeyBackButton) apiKeyBackButton.hidden = true;
+}
+
+function showApiKeyCreateView() {
+  if (apiKeyListView) apiKeyListView.hidden = true;
+  if (apiKeyCreateView) apiKeyCreateView.hidden = false;
+  if (apiKeyHeaderTitle) apiKeyHeaderTitle.textContent = "Create API key";
+  if (apiKeyOpenCreateButton) apiKeyOpenCreateButton.hidden = true;
+  if (apiKeyBackButton) apiKeyBackButton.hidden = false;
+  apiKeyForm?.reset();
+  clearApiKeyFormError();
+  if (apiKeyDelayFields) apiKeyDelayFields.hidden = true;
+  apiKeyNameInput?.focus();
+}
+
+function clearApiKeyFormError() {
+  if (apiKeyFormError) {
+    apiKeyFormError.textContent = "";
+    apiKeyFormError.hidden = true;
+  }
+  apiKeyDelayValue?.removeAttribute("aria-invalid");
+  apiKeyDelayUnit?.removeAttribute("aria-invalid");
+}
+
+function showApiKeyFormError(message) {
+  if (apiKeyFormError) {
+    apiKeyFormError.textContent = message;
+    apiKeyFormError.hidden = false;
+  }
+  apiKeyDelayValue?.setAttribute("aria-invalid", "true");
+  apiKeyDelayUnit?.setAttribute("aria-invalid", "true");
+  apiKeyDelayValue?.focus();
+}
+
 function openApiKeyModal(opener) {
   if (!apiKeyModal) {
     showToast("error", "Could not open API keys. Please refresh the page.");
@@ -202,12 +265,13 @@ function openApiKeyModal(opener) {
   apiKeyModalOpener = opener;
   apiKeyModal.classList.add("open");
   apiKeyModal.setAttribute("aria-hidden", "false");
+  showApiKeyListView();
   if (apiKeySecretPanel) apiKeySecretPanel.hidden = true;
   if (apiKeySecretValue) apiKeySecretValue.textContent = "";
-  if (apiKeyNameInput) {
-    apiKeyNameInput.value = "";
-    apiKeyNameInput.focus();
-  }
+  apiKeyForm?.reset();
+  clearApiKeyFormError();
+  if (apiKeyDelayFields) apiKeyDelayFields.hidden = true;
+  apiKeyOpenCreateButton?.focus();
   void loadApiKeys();
 }
 
@@ -222,6 +286,16 @@ function closeApiKeyModal() {
 }
 
 document.getElementById("api-key-modal-close")?.addEventListener("click", closeApiKeyModal);
+apiKeyOpenCreateButton?.addEventListener("click", showApiKeyCreateView);
+apiKeyBackButton?.addEventListener("click", showApiKeyListView);
+apiKeySendMode?.addEventListener("change", () => {
+  const isDelayed = apiKeySendMode.value === "delayed";
+  if (apiKeyDelayFields) apiKeyDelayFields.hidden = !isDelayed;
+  clearApiKeyFormError();
+  if (isDelayed) apiKeyDelayValue?.focus();
+});
+apiKeyDelayValue?.addEventListener("input", clearApiKeyFormError);
+apiKeyDelayUnit?.addEventListener("change", clearApiKeyFormError);
 apiKeyModal?.addEventListener("click", (event) => {
   if (event.target === apiKeyModal) closeApiKeyModal();
 });
@@ -233,17 +307,47 @@ apiKeyList?.addEventListener("click", (event) => {
 apiKeyForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!apiKeyNameInput || !apiKeyCreateButton) return;
+  clearApiKeyFormError();
+  const isDelayed = apiKeySendMode?.value === "delayed";
+  const sendDelayValue = isDelayed ? Number(apiKeyDelayValue?.value) : 0;
+  const sendDelayUnit = isDelayed ? apiKeyDelayUnit?.value : "second";
+  if (isDelayed) {
+    if (!Number.isSafeInteger(sendDelayValue) || sendDelayValue < 1) {
+      showApiKeyFormError("Enter a whole number greater than zero.");
+      return;
+    }
+    const delayMaximums = { second: 3600, minute: 60, hour: 744, day: 185 };
+    if (!Object.hasOwn(delayMaximums, sendDelayUnit)) {
+      showApiKeyFormError("Choose a valid delay unit.");
+      return;
+    }
+    if (sendDelayValue > delayMaximums[sendDelayUnit]) {
+      showApiKeyFormError(
+        "That wait is longer than we can schedule right now. Please choose a shorter delay.",
+      );
+      return;
+    }
+  }
   apiKeyCreateButton.disabled = true;
   apiKeyCreateButton.textContent = "Creating…";
   try {
-    const apiKey = await createApiKey(apiKeyNameInput.value);
-    apiKeyNameInput.value = "";
+    const apiKey = await createApiKey(apiKeyNameInput.value, {
+      sendDelayValue,
+      sendDelayUnit,
+    });
     if (apiKeySecretValue) apiKeySecretValue.textContent = apiKey.secret;
     if (apiKeySecretPanel) apiKeySecretPanel.hidden = false;
+    showApiKeyListView();
+    apiKeyForm.reset();
+    if (apiKeyDelayFields) apiKeyDelayFields.hidden = true;
     showToast("success", "API key created. Copy your secret now; it will not be shown again.");
     await loadApiKeys();
   } catch (error) {
-    showToast("error", error.message || "Could not create your API key.");
+    if (error.code === "INVALID_SEND_DELAY") {
+      showApiKeyFormError(error.message);
+    } else {
+      showToast("error", error.message || "Could not create your API key.");
+    }
   } finally {
     apiKeyCreateButton.disabled = false;
     apiKeyCreateButton.textContent = "Create key";

@@ -6,9 +6,10 @@ import {
   createUserApiKey,
   listUserApiKeys,
   normalizeApiKeyName,
+  normalizeSendDelay,
 } from "../services/apiKeyService.js";
 
-function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "tsk_pub_1", status: "active" }, errors = {} } = {}) {
+function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "tsk_pub_1", status: "active", send_delay_seconds: 300 }, errors = {} } = {}) {
   const calls = [];
   const database = {
     from(table) {
@@ -75,31 +76,78 @@ test("lists only the signed-in user's key metadata", async () => {
   assert.equal(apiKeys.length, 1);
   assert.deepEqual(calls, [
     ["from", "api_keys"],
-    ["select", "id, api_name, public_key, status, created_at, last_used_at"],
+    ["select", "id, api_name, public_key, status, created_at, last_used_at, send_delay_seconds"],
     ["eq", "user_id", "user-1"],
     ["order", "created_at", { ascending: false }],
   ]);
 });
 
-test("creates a random key pair and stores only the private secret hash", async () => {
+test("validates delay choices and rejects over-limit durations without exposing limits", () => {
+  assert.equal(normalizeSendDelay(0, "second"), 0);
+  assert.equal(normalizeSendDelay(3600, "second"), 3600);
+  assert.equal(normalizeSendDelay(60, "minute"), 3600);
+  assert.equal(normalizeSendDelay(744, "hour"), 2678400);
+  assert.equal(normalizeSendDelay(185, "day"), 15984000);
+  for (const [value, unit] of [[3601, "second"], [61, "minute"], [745, "hour"], [186, "day"]]) {
+    assert.throws(
+      () => normalizeSendDelay(value, unit),
+      (error) => error.code === "INVALID_SEND_DELAY"
+        && !/\d/.test(error.message)
+        && /choose a shorter delay/i.test(error.message),
+    );
+  }
+  assert.throws(() => normalizeSendDelay(1.5, "minute"), /valid delay/);
+  assert.throws(() => normalizeSendDelay(1, "toString"), /valid delay/);
+});
+
+test("creates a random key pair and stores the configured delay and private secret hash", async () => {
   const { database, calls } = createDatabase();
-  const apiKey = await createUserApiKey("user-1", "  Production app ", database);
+  const apiKey = await createUserApiKey("user-1", {
+    api_name: "  Production app ",
+    send_delay_value: 5,
+    send_delay_unit: "minute",
+  }, database);
   const keyInsert = calls.find(([type, table]) => type === "insert" && table === "api_keys")[2];
   const secretInsert = calls.find(([type, table]) => type === "insert" && table === "api_key_secrets")[2];
 
   assert.match(apiKey.secret, /^tsk_secret_[A-Za-z0-9_-]{43}$/);
   assert.equal(keyInsert.api_name, "Production app");
   assert.equal(keyInsert.user_id, "user-1");
+  assert.equal(keyInsert.send_delay_seconds, 300);
   assert.match(keyInsert.public_key, /^tsk_pub_[a-f0-9]{24}$/);
   assert.equal(secretInsert.api_key_id, apiKey.id);
   assert.equal(secretInsert.secret_hash, createHash("sha256").update(apiKey.secret).digest("hex"));
   assert.equal(JSON.stringify(secretInsert).includes(apiKey.secret), false);
 });
 
+test("defaults missing delay options to immediate for existing API clients", async () => {
+  const { database, calls } = createDatabase();
+  await createUserApiKey("user-1", { api_name: "Production app" }, database);
+  const keyInsert = calls.find(([type, table]) => type === "insert" && table === "api_keys")[2];
+
+  assert.equal(keyInsert.send_delay_seconds, 0);
+});
+
+test("does not treat an explicitly null delay as immediate", async () => {
+  const { database, calls } = createDatabase();
+  await assert.rejects(
+    createUserApiKey("user-1", {
+      api_name: "Production app",
+      send_delay_value: null,
+      send_delay_unit: "second",
+    }, database),
+    (error) => error.code === "INVALID_SEND_DELAY",
+  );
+  assert.equal(calls.some(([type]) => type === "insert"), false);
+});
+
 test("removes the key record if its secret hash cannot be stored", async () => {
   const secretError = new Error("secret storage failed");
   const { database, calls } = createDatabase({ errors: { secret: secretError } });
 
-  await assert.rejects(createUserApiKey("user-1", "Production app", database), secretError);
+  await assert.rejects(
+    createUserApiKey("user-1", { api_name: "Production app" }, database),
+    secretError,
+  );
   assert.ok(calls.some(([type, table]) => type === "delete" && table === "api_keys"));
 });
