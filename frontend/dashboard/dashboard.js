@@ -254,6 +254,14 @@ document.getElementById("api-key-copy")?.addEventListener("click", async () => {
   if (secret) await copyApiKeyText(secret, "API key secret copied.");
 });
 
+const apiKeysRequested = new URLSearchParams(window.location.search).get("openApiKeys") === "1";
+if (apiKeysRequested) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("openApiKeys");
+  window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+  openApiKeyModal(null);
+}
+
 async function copyApiKeyText(value, successMessage) {
   try {
     await navigator.clipboard.writeText(value);

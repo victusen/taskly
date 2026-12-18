@@ -354,34 +354,14 @@
     .schedule-template-preview {
       position: sticky;
       top: 84px;
-      display: grid;
-      gap: 8px;
-      padding: 14px;
-      border: 1px solid #e5e7eb;
-      border-radius: 10px;
-      background: #fff;
-      box-shadow: 0 2px 8px rgba(17,24,39,.06);
+      display: block;
+      width: 100%;
+      min-width: 0;
     }
     .schedule-template-preview[hidden] { display: none; }
-    .schedule-template-preview h2 {
-      margin: 0;
-      color: #111827;
-      font-size: 14px;
-      font-weight: 700;
-      overflow-wrap: anywhere;
-    }
-    .schedule-template-preview-subject {
-      margin: 0;
-      color: #6b7280;
-      font-size: 11px;
-      line-height: 1.4;
-      overflow-wrap: anywhere;
-    }
     .schedule-template-preview-device {
-      overflow: hidden;
-      border: 5px solid #1f2937;
-      border-radius: 16px;
-      background: #fff;
+      width: 100%;
+      min-width: 0;
     }
     .schedule-template-preview-frame {
       display: block;
@@ -389,15 +369,13 @@
       height: min(68vh, 680px);
       min-height: 420px;
       border: 0;
-      background: #fff;
     }
     .schedule-template-preview-empty {
       margin: 0;
-      padding: 24px 12px;
+      padding: 12px 0;
       color: #6b7280;
       font-size: 12px;
       line-height: 1.5;
-      text-align: center;
     }
     .schedule-template-preview-frame[hidden],
     .schedule-template-preview-empty[hidden] {
@@ -1859,13 +1837,11 @@
         Hi, User. We are still working on this page. Can you tell us what you'd like to see <a href="/feedback">here</a>
       </p>
       <section class="schedule-template-preview" id="schedule-template-preview" aria-live="polite" hidden>
-        <h2 id="schedule-template-preview-title">Template preview</h2>
-        <p class="schedule-template-preview-subject" id="schedule-template-preview-subject"></p>
         <div class="schedule-template-preview-device">
           <iframe
             class="schedule-template-preview-frame"
             id="schedule-template-preview-frame"
-            title="Mobile email preview"
+            title="Email template preview"
             sandbox
             referrerpolicy="no-referrer"
             hidden></iframe>

@@ -2045,18 +2045,14 @@ function showScheduleTemplatePreview(schedule) {
   const previewColumn = document.getElementById("schedule-template-column");
   const feedbackPlaceholder = document.getElementById("schedule-template-feedback");
   const previewPanel = document.getElementById("schedule-template-preview");
-  const previewTitle = document.getElementById("schedule-template-preview-title");
-  const previewSubject = document.getElementById("schedule-template-preview-subject");
   const previewFrame = document.getElementById("schedule-template-preview-frame");
   const emptyMessage = document.getElementById("schedule-template-preview-empty");
-  if (!previewColumn || !feedbackPlaceholder || !previewPanel || !previewTitle || !previewSubject || !previewFrame || !emptyMessage) return;
+  if (!previewColumn || !feedbackPlaceholder || !previewPanel || !previewFrame || !emptyMessage) return;
 
   const config = schedule.config || {};
   const name = schedule.name || config.subject || "Untitled schedule";
   const body = String(config.body || "").trim();
-  previewTitle.textContent = name;
-  previewSubject.textContent = config.subject ? `Subject: ${config.subject}` : "No subject";
-  previewFrame.title = `Mobile email preview for ${name}`;
+  previewFrame.title = `Email template preview for ${name}`;
   feedbackPlaceholder.hidden = true;
   previewPanel.hidden = false;
 

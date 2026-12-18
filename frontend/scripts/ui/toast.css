@@ -39,9 +39,6 @@
 
   background: white;
 
-  box-shadow:
-    0 12px 35px rgba(0, 0, 0, 0.12);
-
   pointer-events: auto;
 
   overflow: hidden;
