@@ -10,6 +10,7 @@ import { showGoogleResult } from "../scripts/ui/shell.js";
 import { authenticatedFetch } from "../scripts/auth/api.js";
 import { getDashboardScheduleMetrics } from "../scripts/api/dashboardMetrics.js";
 import { getProjectMembers, removeProjectMember } from "../scripts/api/invitations.js";
+import { createApiKey, listApiKeys } from "../scripts/api/apiKeys.js";
 
 // Stub navigation for Audiences; collaborators are managed in project settings.
 window.bzShowAudiences = () => showToast("info", "Audiences are coming soon. Track subscriber segments here.");
@@ -18,10 +19,15 @@ window.bzShowTeam = () => showToast("info", "Open a project's settings to manage
 const API_PROJECTS_SOON_MESSAGE = "API connections are still in the works. We'll notify you when they're ready.";
 const NAV_TOAST_MESSAGES = {
   notifications: "Coming soon.",
-  "api-keys": API_PROJECTS_SOON_MESSAGE,
 };
 
 document.addEventListener("click", (event) => {
+  const apiKeyLink = event.target.closest("[data-open-api-keys]");
+  if (apiKeyLink) {
+    event.preventDefault();
+    openApiKeyModal(apiKeyLink);
+    return;
+  }
   const link = event.target.closest("[data-nav-toast]");
   const message = link && NAV_TOAST_MESSAGES[link.dataset.navToast];
   if (!message) return;
@@ -57,6 +63,15 @@ const settingsStatusLabel = document.getElementById("settings-project-status");
 const settingsMembersSection = document.getElementById("settings-members-section");
 const settingsMembersList = document.getElementById("settings-members-list");
 const settingsInviteBtn = document.getElementById("settings-invite-btn");
+const apiKeyModal = document.getElementById("api-key-modal");
+const apiKeyNameInput = document.getElementById("api-key-name");
+const apiKeyForm = document.getElementById("api-key-form");
+const apiKeyCreateButton = document.getElementById("api-key-create");
+const apiKeyList = document.getElementById("api-key-list");
+const apiKeySecretPanel = document.getElementById("api-key-secret-panel");
+const apiKeySecretValue = document.getElementById("api-key-secret-value");
+let apiKeyModalOpener = null;
+let apiKeyListRequestVersion = 0;
 
 let pendingDeleteProject = null;
 let activeProjects = [];
@@ -134,6 +149,119 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+function renderApiKeys(apiKeys) {
+  if (!apiKeyList) return;
+  if (!apiKeys.length) {
+    apiKeyList.innerHTML = '<p class="api-key-list-empty">No API keys yet.</p>';
+    return;
+  }
+  apiKeyList.innerHTML = apiKeys.map((key) => {
+    const createdAt = key.created_at ? new Date(key.created_at) : null;
+    const createdLabel = createdAt && Number.isFinite(createdAt.getTime())
+      ? createdAt.toLocaleDateString()
+      : "Date unavailable";
+    return `
+      <article class="api-key-item">
+        <div class="api-key-item-top">
+          <span class="api-key-item-name">${escapeHtml(key.api_name)}</span>
+          <span class="api-key-status ${key.status === "revoked" ? "is-revoked" : ""}">${escapeHtml(key.status)}</span>
+        </div>
+        <div class="api-key-public-row">
+          <code class="api-key-public" title="${escapeHtml(key.public_key)}">${escapeHtml(key.public_key)}</code>
+          <button type="button" class="api-key-copy" data-copy-public-key="${escapeHtml(key.public_key)}">Copy ID</button>
+        </div>
+        <span class="api-key-list-empty">Created ${escapeHtml(createdLabel)}</span>
+      </article>`;
+  }).join("");
+}
+
+async function loadApiKeys() {
+  const requestVersion = ++apiKeyListRequestVersion;
+  if (apiKeyList) apiKeyList.innerHTML = '<p class="api-key-list-empty">Loading your keys…</p>';
+  try {
+    const apiKeys = await listApiKeys();
+    if (requestVersion !== apiKeyListRequestVersion) return;
+    renderApiKeys(apiKeys);
+  } catch (error) {
+    if (requestVersion !== apiKeyListRequestVersion) return;
+    console.error("Could not load API keys:", error);
+    if (apiKeyList) {
+      apiKeyList.innerHTML = '<p class="api-key-list-empty">Could not load your API keys. <button type="button" class="api-key-copy" data-reload-api-keys>Try again</button></p>';
+    }
+    showToast("error", error.message || "Could not load your API keys.");
+  }
+}
+
+function openApiKeyModal(opener) {
+  if (!apiKeyModal) {
+    showToast("error", "Could not open API keys. Please refresh the page.");
+    return;
+  }
+  apiKeyModalOpener = opener;
+  apiKeyModal.classList.add("open");
+  apiKeyModal.setAttribute("aria-hidden", "false");
+  if (apiKeySecretPanel) apiKeySecretPanel.hidden = true;
+  if (apiKeySecretValue) apiKeySecretValue.textContent = "";
+  if (apiKeyNameInput) {
+    apiKeyNameInput.value = "";
+    apiKeyNameInput.focus();
+  }
+  void loadApiKeys();
+}
+
+function closeApiKeyModal() {
+  if (!apiKeyModal?.classList.contains("open")) return;
+  apiKeyModal.classList.remove("open");
+  apiKeyModal.setAttribute("aria-hidden", "true");
+  if (apiKeySecretPanel) apiKeySecretPanel.hidden = true;
+  if (apiKeySecretValue) apiKeySecretValue.textContent = "";
+  apiKeyModalOpener?.focus();
+  apiKeyModalOpener = null;
+}
+
+document.getElementById("api-key-modal-close")?.addEventListener("click", closeApiKeyModal);
+apiKeyModal?.addEventListener("click", (event) => {
+  if (event.target === apiKeyModal) closeApiKeyModal();
+});
+apiKeyList?.addEventListener("click", (event) => {
+  if (event.target.closest("[data-reload-api-keys]")) void loadApiKeys();
+  const copyButton = event.target.closest("[data-copy-public-key]");
+  if (copyButton) void copyApiKeyText(copyButton.dataset.copyPublicKey, "API key ID copied.");
+});
+apiKeyForm?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!apiKeyNameInput || !apiKeyCreateButton) return;
+  apiKeyCreateButton.disabled = true;
+  apiKeyCreateButton.textContent = "Creating…";
+  try {
+    const apiKey = await createApiKey(apiKeyNameInput.value);
+    apiKeyNameInput.value = "";
+    if (apiKeySecretValue) apiKeySecretValue.textContent = apiKey.secret;
+    if (apiKeySecretPanel) apiKeySecretPanel.hidden = false;
+    showToast("success", "API key created. Copy your secret now; it will not be shown again.");
+    await loadApiKeys();
+  } catch (error) {
+    showToast("error", error.message || "Could not create your API key.");
+  } finally {
+    apiKeyCreateButton.disabled = false;
+    apiKeyCreateButton.textContent = "Create key";
+  }
+});
+document.getElementById("api-key-copy")?.addEventListener("click", async () => {
+  const secret = apiKeySecretValue?.textContent;
+  if (secret) await copyApiKeyText(secret, "API key secret copied.");
+});
+
+async function copyApiKeyText(value, successMessage) {
+  try {
+    await navigator.clipboard.writeText(value);
+    showToast("success", successMessage);
+  } catch (error) {
+    console.error("Could not copy API key text:", error);
+    showToast("error", "Could not copy the value. Please select and copy it manually.");
+  }
 }
 
 function formatMetric(value) {
@@ -830,6 +958,7 @@ document.addEventListener("keydown", (e) => {
     closeDeleteModal();
     closeSettingsModal();
     closeModal();
+    closeApiKeyModal();
   }
 });
 

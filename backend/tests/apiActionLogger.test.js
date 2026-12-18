@@ -88,6 +88,31 @@ test("logs unauthenticated failures and extracts schedule IDs from the request p
   assert.equal(log.connected_account_email, null);
 });
 
+test("labels API key creation and retrieval without logging key material", () => {
+  const createLog = buildApiActionLog({
+    method: "POST",
+    path: "/api/api-keys",
+    headers: {},
+    params: {},
+    body: { api_name: "Production" },
+    query: {},
+    user: { id: "user-123" },
+  }, 201, 4, timestamp);
+  const listLog = buildApiActionLog({
+    method: "GET",
+    path: "/api/api-keys",
+    headers: {},
+    params: {},
+    body: {},
+    query: {},
+    user: { id: "user-123" },
+  }, 200, 3, timestamp);
+
+  assert.equal(createLog.action, "api_key.create");
+  assert.equal(listLog.action, "api_key.list");
+  assert.doesNotMatch(JSON.stringify(createLog), /Production/);
+});
+
 test("uses action context supplied by OAuth callbacks", () => {
   const log = buildApiActionLog({
     method: "GET",

@@ -10,6 +10,8 @@ const ACTIONS = [
   ["POST", /^\/api\/schedules\/[^/]+\/resume\/?$/, "schedule.resume"],
   ["DELETE", /^\/api\/schedules\/[^/]+\/?$/, "schedule.cancel"],
   ["POST", /^\/api\/email-assets\/presign\/?$/, "email_images.prepare_upload"],
+  ["POST", /^\/api\/api-keys\/?$/, "api_key.create"],
+  ["GET", /^\/api\/api-keys\/?$/, "api_key.list"],
   ["GET", /^\/api\/google-sheets\/oauth\/start\/?$/, "google_sheets.connect.start"],
   ["GET", /^\/api\/email-connections\/google\/start\/?$/, "email_connection.google.start"],
   ["GET", /^\/api\/email-connections\/google\/callback\/?$/, "google_oauth.callback"],

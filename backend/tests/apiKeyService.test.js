@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+
+import {
+  createUserApiKey,
+  listUserApiKeys,
+  normalizeApiKeyName,
+} from "../services/apiKeyService.js";
+
+function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "tsk_pub_1", status: "active" }, errors = {} } = {}) {
+  const calls = [];
+  const database = {
+    from(table) {
+      calls.push(["from", table]);
+      return {
+        select(columns) {
+          calls.push(["select", columns]);
+          return {
+            eq(column, value) {
+              calls.push(["eq", column, value]);
+              return {
+                order(column, options) {
+                  calls.push(["order", column, options]);
+                  return Promise.resolve({ data: errors.list ? null : [key], error: errors.list });
+                },
+              };
+            },
+          };
+        },
+        insert(values) {
+          calls.push(["insert", table, values]);
+          if (table === "api_keys") {
+            return {
+              select(columns) {
+                calls.push(["select", columns]);
+                return {
+                  single: async () => ({ data: errors.key ? null : key, error: errors.key }),
+                };
+              },
+            };
+          }
+          return Promise.resolve({ error: errors.secret });
+        },
+        delete() {
+          calls.push(["delete", table]);
+          return {
+            eq(column, value) {
+              calls.push(["eq", column, value]);
+              return {
+                eq: async (secondColumn, secondValue) => {
+                  calls.push(["eq", secondColumn, secondValue]);
+                  return { error: errors.cleanup };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+  return { database, calls };
+}
+
+test("normalizes API key names and rejects blank or oversized names", () => {
+  assert.equal(normalizeApiKeyName("  Production app  "), "Production app");
+  assert.throws(() => normalizeApiKeyName("  "), /Enter a name/);
+  assert.throws(() => normalizeApiKeyName("x".repeat(101)), /between 1 and 100/);
+});
+
+test("lists only the signed-in user's key metadata", async () => {
+  const { database, calls } = createDatabase();
+  const apiKeys = await listUserApiKeys("user-1", database);
+
+  assert.equal(apiKeys.length, 1);
+  assert.deepEqual(calls, [
+    ["from", "api_keys"],
+    ["select", "id, api_name, public_key, status, created_at, last_used_at"],
+    ["eq", "user_id", "user-1"],
+    ["order", "created_at", { ascending: false }],
+  ]);
+});
+
+test("creates a random key pair and stores only the private secret hash", async () => {
+  const { database, calls } = createDatabase();
+  const apiKey = await createUserApiKey("user-1", "  Production app ", database);
+  const keyInsert = calls.find(([type, table]) => type === "insert" && table === "api_keys")[2];
+  const secretInsert = calls.find(([type, table]) => type === "insert" && table === "api_key_secrets")[2];
+
+  assert.match(apiKey.secret, /^tsk_secret_[A-Za-z0-9_-]{43}$/);
+  assert.equal(keyInsert.api_name, "Production app");
+  assert.equal(keyInsert.user_id, "user-1");
+  assert.match(keyInsert.public_key, /^tsk_pub_[a-f0-9]{24}$/);
+  assert.equal(secretInsert.api_key_id, apiKey.id);
+  assert.equal(secretInsert.secret_hash, createHash("sha256").update(apiKey.secret).digest("hex"));
+  assert.equal(JSON.stringify(secretInsert).includes(apiKey.secret), false);
+});
+
+test("removes the key record if its secret hash cannot be stored", async () => {
+  const secretError = new Error("secret storage failed");
+  const { database, calls } = createDatabase({ errors: { secret: secretError } });
+
+  await assert.rejects(createUserApiKey("user-1", "Production app", database), secretError);
+  assert.ok(calls.some(([type, table]) => type === "delete" && table === "api_keys"));
+});

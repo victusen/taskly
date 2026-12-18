@@ -2264,7 +2264,6 @@ window.addEventListener("resize", () => {
 const NAV_TOASTS = {
   audiences: "Audiences \u2014 coming soon. Track subscriber segments here.",
   notifications: "Coming soon.",
-  "api-keys": "Coming soon.",
   "email-template": "Email templates \u2014 coming soon. Save and reuse your best emails here.",
 };
 
