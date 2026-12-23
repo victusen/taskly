@@ -36,7 +36,10 @@ async function getAuthHeaders() {
       'application/json',
 
     'Authorization':
-      `Bearer ${session.access_token}`
+      `Bearer ${session.access_token}`,
+
+    'X-Bzade-Page-Location':
+      window.location.pathname
   };
 }
 

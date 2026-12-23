@@ -72,6 +72,7 @@ app.use(
     allowedHeaders: [
       "Authorization",
       "Content-Type",
+      "X-Bzade-Page-Location",
     ],
   })
 );

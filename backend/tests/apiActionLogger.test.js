@@ -26,6 +26,7 @@ test("logs authenticated API action context without query strings or request bod
     action: "email_template.generate",
     method: "POST",
     path: "/api/schedules/generate-email",
+    page_location: null,
     outcome: "success",
     status_code: 200,
     result_code: null,
@@ -86,6 +87,28 @@ test("logs unauthenticated failures and extracts schedule IDs from the request p
   assert.equal(log.spreadsheet_id, null);
   assert.equal(log.country, null);
   assert.equal(log.connected_account_email, null);
+});
+
+test("logs the page location without retaining URL query parameters", () => {
+  const headerLog = buildApiActionLog({
+    method: "GET",
+    path: "/api/api-keys",
+    headers: { "x-bzade-page-location": "/dashboard?openApiKeys=1" },
+    params: {},
+    body: {},
+    query: {},
+  }, 200, 3, timestamp);
+  const refererLog = buildApiActionLog({
+    method: "GET",
+    path: "/api/projects",
+    headers: { referer: "https://bzade.app/schedules?project=private-id" },
+    params: {},
+    body: {},
+    query: {},
+  }, 200, 3, timestamp);
+
+  assert.equal(headerLog.page_location, "/dashboard");
+  assert.equal(refererLog.page_location, "/schedules");
 });
 
 test("labels API key creation and retrieval without logging key material", () => {

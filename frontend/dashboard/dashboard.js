@@ -323,7 +323,7 @@ function showApiKeyListView() {
 function showApiKeyCreateView() {
   if (apiKeyListView) apiKeyListView.hidden = true;
   if (apiKeyCreateView) apiKeyCreateView.hidden = false;
-  if (apiKeyHeaderTitle) apiKeyHeaderTitle.textContent = "Create API key";
+  if (apiKeyHeaderTitle) apiKeyHeaderTitle.textContent = "Create an API key";
   if (apiKeyBackButton) apiKeyBackButton.hidden = false;
   apiKeyForm?.reset();
   clearApiKeyFormError();

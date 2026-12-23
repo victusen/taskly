@@ -65,6 +65,34 @@ function getPathId(path, pattern) {
   return path.match(pattern)?.[1] || null;
 }
 
+function getPageLocation(req) {
+  const candidates = [
+    req.headers?.["x-bzade-page-location"],
+    req.headers?.["referer"] || req.headers?.["referrer"],
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string") continue;
+    const raw = candidate.trim();
+    if (!raw || raw.length > 512) continue;
+
+    try {
+      if (raw.startsWith("/")) {
+        const url = new URL(raw, "http://local");
+        return url.pathname.slice(0, 512) || "/";
+      }
+
+      const url = new URL(raw);
+      if (url.protocol === "http:" || url.protocol === "https:") {
+        return url.pathname.slice(0, 512) || "/";
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export function buildApiActionLog(req, statusCode, durationMs, timestamp = new Date()) {
   const method = String(req.method || "UNKNOWN").toUpperCase();
   const path = getPath(req);
@@ -86,6 +114,7 @@ export function buildApiActionLog(req, statusCode, durationMs, timestamp = new D
     action: req.auditContext?.action || getAction(method, path),
     method,
     path,
+    page_location: getPageLocation(req),
     outcome: req.auditContext?.outcome || (statusCode >= 400 ? "failure" : "success"),
     status_code: statusCode,
     result_code: safeId(req.auditContext?.resultCode),

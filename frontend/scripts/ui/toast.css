@@ -5,8 +5,8 @@
   right: 16px;
 
   width: min(
-    380px,
-    calc(100vw - 32px)
+    304px,
+    calc((100vw - 32px) * 0.8)
   );
 
   display: flex;
@@ -33,7 +33,7 @@
 
   padding: 14px;
 
-  border: 1px solid;
+  border: 2px solid;
 
   border-radius: 0;
 
@@ -293,7 +293,7 @@
     right: 12px;
 
     width:
-      calc(100vw - 24px);
+      calc((100vw - 24px) * 0.8);
 
   }
 
