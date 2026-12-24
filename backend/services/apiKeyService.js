@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { supabase } from "../config/supabase.js";
 
 const API_KEY_NAME_MAX_LENGTH = 100;
+const API_KEY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SEND_DELAY_UNITS = Object.freeze({
   second: { seconds: 1, maximum: 3600 },
   minute: { seconds: 60, maximum: 60 },
@@ -25,7 +26,7 @@ export function normalizeApiKeyName(value) {
     throw new ApiKeyServiceError(400, "INVALID_API_KEY_NAME", "Enter a name for this API key.");
   }
   const apiName = value.trim();
-  if (!apiName) {
+  if (!apiName || /[\u0000-\u001f\u007f]/.test(apiName)) {
     throw new ApiKeyServiceError(400, "INVALID_API_KEY_NAME", "Enter a name for this API key.");
   }
   if (apiName.length > API_KEY_NAME_MAX_LENGTH) {
@@ -51,7 +52,7 @@ export function normalizeSendDelay(value, unit) {
 }
 
 export async function authenticateApiKey(secret, database = supabase) {
-  if (typeof secret !== "string" || !/^tsk_secret_[A-Za-z0-9_-]{43}$/.test(secret)) {
+  if (typeof secret !== "string" || !/^(?:bz|tsk)_secret_[A-Za-z0-9_-]{43}$/.test(secret)) {
     return null;
   }
   const secretHash = createHash("sha256").update(secret).digest("hex");
@@ -73,6 +74,22 @@ export async function authenticateApiKey(secret, database = supabase) {
   if (keyError) throw keyError;
   if (!apiKey || apiKey.status !== "active") return null;
   return apiKey;
+}
+
+export async function assertUserApiKey(userId, apiKeyId, database = supabase) {
+  if (typeof apiKeyId !== "string" || !API_KEY_ID_PATTERN.test(apiKeyId)) {
+    throw new ApiKeyServiceError(400, "INVALID_API_KEY", "Choose a valid API key.");
+  }
+  const { data: key, error } = await database
+    .from("api_keys")
+    .select("id")
+    .eq("id", apiKeyId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!key) throw new ApiKeyServiceError(404, "API_KEY_NOT_FOUND", "API key not found.");
+  return key;
 }
 
 export async function listUserApiKeys(userId, database = supabase) {
@@ -124,15 +141,7 @@ export async function listUserApiKeyEmailConnections(userId, database = supabase
 }
 
 export async function setUserApiKeyEmailConnection(userId, apiKeyId, emailConnectionId, database = supabase) {
-  const { data: key, error: keyError } = await database
-    .from("api_keys")
-    .select("id")
-    .eq("id", apiKeyId)
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  if (keyError) throw keyError;
-  if (!key) throw new ApiKeyServiceError(404, "API_KEY_NOT_FOUND", "API key not found.");
+  await assertUserApiKey(userId, apiKeyId, database);
 
   if (emailConnectionId !== null) {
     if (typeof emailConnectionId !== "string" ||
@@ -184,8 +193,8 @@ export async function createUserApiKey(userId, options = {}, database = supabase
     options?.send_delay_value === undefined ? 0 : options.send_delay_value,
     options?.send_delay_unit === undefined ? "second" : options.send_delay_unit,
   );
-  const publicKey = `tsk_pub_${randomBytes(12).toString("hex")}`;
-  const secret = `tsk_secret_${randomBytes(32).toString("base64url")}`;
+  const publicKey = `bz_pub_${randomBytes(12).toString("hex")}`;
+  const secret = `bz_secret_${randomBytes(32).toString("base64url")}`;
   const secretHash = createHash("sha256").update(secret).digest("hex");
 
   const { data: key, error: keyError } = await database

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 
 import {
+  assertUserApiKey,
   createUserApiKey,
   listUserApiKeys,
   normalizeApiKeyName,
@@ -10,7 +11,7 @@ import {
   setUserApiKeyEmailConnection,
 } from "../services/apiKeyService.js";
 
-function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "tsk_pub_1", status: "active", send_delay_seconds: 300, successful_recipient_count: 7 }, errors = {} } = {}) {
+function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "bz_pub_1", status: "active", send_delay_seconds: 300, successful_recipient_count: 7 }, errors = {} } = {}) {
   const calls = [];
   const database = {
     from(table) {
@@ -67,6 +68,7 @@ function createDatabase({ key = { id: "key-1", api_name: "Test", public_key: "ts
 test("normalizes API key names and rejects blank or oversized names", () => {
   assert.equal(normalizeApiKeyName("  Production app  "), "Production app");
   assert.throws(() => normalizeApiKeyName("  "), /Enter a name/);
+  assert.throws(() => normalizeApiKeyName("Production\r\nBcc: other@example.com"), /Enter a name/);
   assert.throws(() => normalizeApiKeyName("x".repeat(101)), /between 1 and 100/);
 });
 
@@ -111,11 +113,11 @@ test("creates a random key pair and stores the configured delay and private secr
   const keyInsert = calls.find(([type, table]) => type === "insert" && table === "api_keys")[2];
   const secretInsert = calls.find(([type, table]) => type === "insert" && table === "api_key_secrets")[2];
 
-  assert.match(apiKey.secret, /^tsk_secret_[A-Za-z0-9_-]{43}$/);
+  assert.match(apiKey.secret, /^bz_secret_[A-Za-z0-9_-]{43}$/);
   assert.equal(keyInsert.api_name, "Production app");
   assert.equal(keyInsert.user_id, "user-1");
   assert.equal(keyInsert.send_delay_seconds, 300);
-  assert.match(keyInsert.public_key, /^tsk_pub_[a-f0-9]{24}$/);
+  assert.match(keyInsert.public_key, /^bz_pub_[a-f0-9]{24}$/);
   assert.equal(secretInsert.api_key_id, apiKey.id);
   assert.equal(secretInsert.secret_hash, createHash("sha256").update(apiKey.secret).digest("hex"));
   assert.equal(JSON.stringify(secretInsert).includes(apiKey.secret), false);
@@ -209,4 +211,48 @@ test("links only active mail accounts belonging to the API key owner", async () 
   };
   const linked = await setUserApiKeyEmailConnection("user-1", key.id, connection.id, ownerDatabase);
   assert.deepEqual(linked, { id: key.id, email_connection_id: connection.id });
+});
+
+test("requires API keys to belong to the authenticated user before OAuth linking", async () => {
+  const apiKeyId = "00000000-0000-4000-8000-000000000001";
+  const filters = {};
+  const calls = [];
+  const database = {
+    from(table) {
+      assert.equal(table, "api_keys");
+      const query = {
+        select(columns) {
+          calls.push(["select", columns]);
+          return query;
+        },
+        eq(column, value) {
+          filters[column] = value;
+          calls.push(["eq", column, value]);
+          return query;
+        },
+        async maybeSingle() {
+          return {
+            data: filters.user_id === "owner-1" ? { id: apiKeyId } : null,
+            error: null,
+          };
+        },
+      };
+      return query;
+    },
+  };
+
+  assert.deepEqual(await assertUserApiKey("owner-1", apiKeyId, database), { id: apiKeyId });
+  await assert.rejects(
+    assertUserApiKey("owner-2", apiKeyId, database),
+    (error) => error.code === "API_KEY_NOT_FOUND",
+  );
+  await assert.rejects(
+    assertUserApiKey("owner-1", "not-a-uuid", database),
+    (error) => error.code === "INVALID_API_KEY",
+  );
+  assert.deepEqual(calls.slice(0, 3), [
+    ["select", "id"],
+    ["eq", "id", apiKeyId],
+    ["eq", "user_id", "owner-1"],
+  ]);
 });

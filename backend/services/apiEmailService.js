@@ -8,43 +8,42 @@ import { decryptJson } from "../utils/credentialCrypto.js";
 const EMAIL_PATTERN = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_METADATA_LENGTH = 16_000;
-const MAX_RECIPIENTS = 3_001;
 const LIFETIME_RECIPIENT_LIMIT = 3_001;
+const ALLOWED_PAYLOAD_FIELDS = new Set(["from", "to", "subject", "html", "text", "metadata"]);
 
 function invalidPayload(message) {
   return new ApiKeyServiceError(400, "INVALID_EMAIL_PAYLOAD", message);
 }
 
-function normalizeRecipientList(value) {
-  const rawRecipients = typeof value === "string" ? [value] : value;
-  if (!Array.isArray(rawRecipients) || rawRecipients.length === 0 || rawRecipients.length > MAX_RECIPIENTS) {
-    throw invalidPayload("Add at least one valid recipient in the `to` field.");
+function normalizeRecipient(value) {
+  if (typeof value !== "string" || value.length > 254 || value !== value.trim() ||
+      !EMAIL_PATTERN.test(value)) {
+    throw invalidPayload("The `to` field must be one valid email address as a string.");
   }
-  const recipients = [];
-  const seen = new Set();
-  for (const rawAddress of rawRecipients) {
-    if (typeof rawAddress !== "string") {
-      throw invalidPayload("Every `to` value must be an email address.");
-    }
-    const address = rawAddress.trim();
-    if (address.length > 254 || !EMAIL_PATTERN.test(address)) {
-      throw invalidPayload("Enter a valid email address in the `to` field.");
-    }
-    const normalized = address.toLowerCase();
-    if (!seen.has(normalized)) {
-      seen.add(normalized);
-      recipients.push(address);
-    }
-  }
-  return recipients;
+  return value;
 }
 
 function normalizeSubject(value) {
-  if (value === undefined || value === null || value === "") return "";
   if (typeof value !== "string") throw invalidPayload("The `subject` must be text.");
-  const subject = value.replace(/[\r\n\u0000-\u001f\u007f]/g, " ").trim();
+  if (/[\u0000-\u001f\u007f]/.test(value)) {
+    throw invalidPayload("The `subject` cannot contain control characters.");
+  }
+  const subject = value.trim();
   if (!subject || subject.length > 240) throw invalidPayload("The `subject` must be between 1 and 240 characters.");
   return subject;
+}
+
+function normalizeFromName(value) {
+  if (value === undefined) return null;
+  if (typeof value !== "string") {
+    throw invalidPayload("The `from` field must be a business display name.");
+  }
+  const name = value.trim();
+  if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/.test(name) ||
+      name.includes("@") || /[<>]/.test(name)) {
+    throw invalidPayload("The `from` field must be a display name only, without an email address or HTML.");
+  }
+  return name;
 }
 
 function normalizeMetadata(value) {
@@ -63,6 +62,12 @@ export function normalizeApiEmailPayload(value, hasSender) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw invalidPayload("Send a JSON object containing email content.");
   }
+  const unsupportedField = Object.keys(value).find((field) => !ALLOWED_PAYLOAD_FIELDS.has(field));
+  if (unsupportedField) {
+    throw invalidPayload(`The \`${unsupportedField}\` field is not supported.`);
+  }
+  const fromName = normalizeFromName(value.from);
+  if (value.to !== undefined) normalizeRecipient(value.to);
   if (value.html !== undefined && typeof value.html !== "string") {
     throw invalidPayload("The `html` field must be text.");
   }
@@ -78,20 +83,26 @@ export function normalizeApiEmailPayload(value, hasSender) {
   const text = value.text === undefined ? "" : cleanPlainText(value.text);
   if (!html && !text) throw invalidPayload("Provide at least one non-empty `html` or `text` body.");
 
-  const subject = normalizeSubject(value.subject);
+  const subject = value.subject === undefined ? "" : normalizeSubject(value.subject);
+  if (/<\s*\/?\s*[a-z!][^>]*>/i.test(subject)) {
+    throw invalidPayload("The `subject` must be plain text, not HTML.");
+  }
   const metadata = normalizeMetadata(value.metadata);
   if (hasSender && !subject) throw invalidPayload("A `subject` is required when sending from your connected account.");
+  if (hasSender && value.to === undefined) {
+    throw invalidPayload("Add one recipient email address in the `to` field.");
+  }
 
-  const recipients = hasSender ? normalizeRecipientList(value.to) : [];
   return {
     payload: {
-      ...(recipients.length ? { to: recipients } : {}),
+      ...(hasSender ? { to: value.to } : {}),
+      ...(hasSender && fromName ? { from: fromName } : {}),
       subject,
       html,
       text,
       ...(metadata ? { metadata } : {}),
     },
-    requestedRecipientCount: hasSender ? recipients.length : 1,
+    requestedRecipientCount: 1,
   };
 }
 
@@ -203,18 +214,18 @@ async function sendApiEmail(delivery, { apiKey, ownerEmail, connection }) {
   const body = payload.html || payload.text;
   const bodyType = payload.html ? "html" : "text";
   if (connection) {
-    const recipients = normalizeRecipientList(payload.to);
     const result = await sendPersonalizedEmails({
       connection,
       credentials: decryptJson(connection.credentials),
-      messages: recipients.map((recipient) => ({
-        recipients: [recipient],
+      senderName: payload.from,
+      messages: [{
+        recipients: [payload.to],
         cc: [],
         bcc: [],
         subject: payload.subject,
         body,
         body_type: bodyType,
-      })),
+      }],
     });
     if (result.sentRecipients < 1) {
       throw new Error(result.failures?.[0]?.reason || "The connected mail provider did not accept the email.");
@@ -222,15 +233,17 @@ async function sendApiEmail(delivery, { apiKey, ownerEmail, connection }) {
     return result.sentRecipients;
   }
 
-  const fallbackSubject = payload.subject
-    ? `Preview of your email: ${payload.subject}`
-    : `Your ${apiKey.api_name} email preview is ready`;
+  const safeApiName = String(apiKey.api_name || "API key")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, 100) || "API key";
+  const fallbackSubject = payload.subject || `Email from ${safeApiName}`;
   await sendVerificationSenderEmail({
     recipient: ownerEmail,
     subject: fallbackSubject,
     body,
     bodyType,
-    fromName: "Bzade Email Preview",
+    fromName: "Bzade Team",
   });
   return 1;
 }

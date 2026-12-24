@@ -290,17 +290,111 @@
 
       <section id="api" class="doc-section">
         <h2>API access</h2>
-        <p>Production base URL: <code>https://api.bzade.app</code>. Requests use JSON and require a signed-in account.</p>
+        <p>Production base URL: <code>https://api.bzade.app</code>. The dashboard and schedule endpoints use your signed-in Supabase access token. The API email endpoints use an API secret created in Dashboard &gt; API keys.</p>
 
         <h3 id="authentication">Authentication</h3>
-        <p>Send the signed-in user's Supabase access token as a Bearer token. API keys are not supported.</p>
+        <p>Send the API secret as a Bearer token for <code>/v1/emails</code>. New secrets start with <code>bz_secret_</code>; existing <code>tsk_secret_</code> secrets continue to work. The secret is shown only once when created, so store it securely on your server and never expose it in browser code.</p>
         <div class="code-box">
           <div class="code-box-header">
             <span>HTTP Header</span>
             <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
           </div>
-          <pre class="code-content">Authorization: Bearer &lt;access_token&gt;</pre>
+          <pre class="code-content">Authorization: Bearer bz_secret_your_secret</pre>
         </div>
+
+        <h3 id="api-email-send">Send one email</h3>
+        <p><span class="method-badge method-post">POST</span> <code>https://api.bzade.app/v1/emails/send</code>. Connect a Gmail or custom SMTP account to the API key in Dashboard &gt; API keys to send to <code>to</code>. The key is sent as the Bearer token in the request header. This endpoint accepts only a JSON request body with <code>Content-Type: application/json</code> (an optional charset parameter is allowed). The email template format is selected with the JSON <code>html</code> and/or <code>text</code> fields; Bzade does not accept HTML, XML, form-data, or other formats as the request body itself.</p>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>Node.js · fetch</span>
+            <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre class="code-content">export async function sendBzadeEmail() {
+  const response = await fetch("https://api.bzade.app/v1/emails/send", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.BZADE_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: "Acme Support",
+      to: "person@example.com",
+      subject: "Welcome to Acme",
+      html: "&lt;h1&gt;Welcome!&lt;/h1&gt;&lt;p&gt;Your account is ready.&lt;/p&gt;",
+    }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.message || "Email request failed.");
+  return result.data.delivery_id;
+}</pre>
+        </div>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>Python · requests</span>
+            <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre class="code-content">import os
+import requests
+
+response = requests.post(
+    "https://api.bzade.app/v1/emails/send",
+    headers={"Authorization": f"Bearer {os.environ['BZADE_API_KEY']}"},
+    json={"from": "Acme Support", "to": "person@example.com", "subject": "Welcome to Acme",
+          "html": "&lt;h1&gt;Welcome!&lt;/h1&gt;&lt;p&gt;Your account is ready.&lt;/p&gt;"},
+)
+response.raise_for_status()
+delivery_id = response.json()["data"]["delivery_id"]</pre>
+        </div>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>PHP · cURL</span>
+            <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre class="code-content">$ch = curl_init("https://api.bzade.app/v1/emails/send");
+curl_setopt_array($ch, [
+  CURLOPT_POST =&gt; true,
+  CURLOPT_RETURNTRANSFER =&gt; true,
+  CURLOPT_HTTPHEADER =&gt; [
+    "Authorization: Bearer " . getenv("BZADE_API_KEY"),
+    "Content-Type: application/json",
+  ],
+  CURLOPT_POSTFIELDS =&gt; json_encode([
+    "from" =&gt; "Acme Support",
+    "to" =&gt; "person@example.com",
+    "subject" =&gt; "Welcome to Acme",
+    "html" =&gt; "&lt;h1&gt;Welcome!&lt;/h1&gt;&lt;p&gt;Your account is ready.&lt;/p&gt;",
+  ]),
+]);
+$body = curl_exec($ch);
+if ($body === false) throw new RuntimeException(curl_error($ch));
+$result = json_decode($body, true);
+if (curl_getinfo($ch, CURLINFO_RESPONSE_CODE) &gt;= 400) {
+  throw new RuntimeException($result["message"] ?? "Email request failed.");
+}
+$deliveryId = $result["data"]["delivery_id"];</pre>
+        </div>
+        <p>Keep the API key in a server environment variable, not in frontend code or a committed file. The request body accepts one <code>to</code> value: a single plain email address string, never an array. With a connected sender, <code>to</code> and <code>subject</code> are required. If no sender is connected, <code>to</code> may be omitted; if present it is still validated, but is ignored for delivery and Bzade sends the submitted template to the API-key owner's account email.</p>
+        <p>The optional JSON <code>from</code> field is a business display name only (for example, <code>"Acme Support"</code>), not an email address or a complete From header. For a connected sender, Bzade combines it with the linked mailbox address, producing a header like <code>Acme Support &lt;mailbox@yourcompany.com&gt;</code>; the mailbox address always comes from the connected account. If omitted, the connected mailbox's normal sender name is used. When no sender is connected and Bzade delivers to the API-key owner, the supplied <code>from</code> value is ignored and Bzade uses its configured sender identity.</p>
+        <p>Provide non-empty <code>html</code> or <code>text</code> (or both); if both are provided, HTML is used. HTML is sanitized before storage and sending: scripts, unsafe tags/attributes, and unsafe URLs are removed. Plain-text control bytes are removed. Subjects are plain text, at most 240 characters, and control characters/HTML tags are rejected. Falsey non-string values, arrays for <code>to</code>, unsupported fields, invalid email addresses, and empty content are rejected. <code>from</code>, when provided, must be a non-empty display name of at most 100 characters; email addresses, HTML tags, and control characters are rejected. Combined HTML and text input is limited to 512 KiB. Optional <code>metadata</code> must be a JSON object no larger than 16,000 characters.</p>
+        <p>Template content is stored through parameterized database calls; SQL-looking words in an email are treated as ordinary text and are never executed as SQL. A key's configured send delay determines when the queued send begins. The account limit is 3,001 provider-accepted recipients over the account's lifetime, shared across its keys; each API call sends to one recipient (or to the owner when no sender is linked).</p>
+
+        <h3>Accepted response and delivery status</h3>
+        <p>A valid request is queued and returns <code>202 Accepted</code>; this means queued, not delivered. Poll <code>GET https://api.bzade.app/v1/emails/{delivery_id}</code> with the same Bearer key. Statuses are <code>pending</code>, <code>processing</code>, <code>sent</code>, <code>partial</code>, or <code>failed</code>. A successful-recipient count means the provider accepted the message; it cannot confirm inbox delivery.</p>
+        <div class="code-box">
+          <div class="code-box-header">
+            <span>202 Response</span>
+            <button class="code-copy-btn" onclick="copyCode(this)">Copy</button>
+          </div>
+          <pre class="code-content">{
+  "success": true,
+  "data": {
+    "delivery_id": "delivery-uuid",
+    "status": "pending",
+    "scheduled_for": "2026-12-24T13:45:00.000Z"
+  }
+}</pre>
+        </div>
+        <p>The status endpoint returns <code>id</code>, <code>status</code>, <code>due_at</code>, timestamps, and <code>successful_recipient_count</code>. Common errors include <code>415 UNSUPPORTED_CONTENT_TYPE</code> when <code>Content-Type</code> is missing or not JSON; <code>400 INVALID_JSON_BODY</code> when the JSON syntax is malformed; <code>400 INVALID_EMAIL_PAYLOAD</code> when valid JSON contains invalid fields; <code>401 API_KEY_UNAUTHORIZED</code> (missing/invalid/revoked key); <code>503 API_KEY_AUTH_UNAVAILABLE</code>; <code>413 EMAIL_BODY_TOO_LARGE</code>; <code>429 API_RECIPIENT_LIMIT_REACHED</code>; <code>500 EMAIL_QUEUE_FAILED</code>; and <code>404 EMAIL_DELIVERY_NOT_FOUND</code>. Error responses include a machine-readable <code>code</code> and a descriptive <code>message</code>.</p>
       </section>
 
       <section id="schedule-api" class="doc-section">

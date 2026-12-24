@@ -1,6 +1,7 @@
 import { authenticatedFetch } from "../auth/api.js";
 
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const API_KEY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function requestSmtpDomainVerification({ projectId, senderEmail, acceptedTerms, provider }) {
   if (!PROJECT_ID_PATTERN.test(String(projectId ?? ""))) {
@@ -50,12 +51,16 @@ export async function addEmailConnection({ projectId, connectionId, host, port, 
   });
 }
 
-export async function startGoogleConnection(projectId) {
+export async function startGoogleConnection(projectId, apiKeyId = null) {
   if (!PROJECT_ID_PATTERN.test(String(projectId ?? ""))) {
     throw new Error("This mail account must be connected from a project.");
   }
+  if (apiKeyId !== null && !API_KEY_ID_PATTERN.test(String(apiKeyId))) {
+    throw new Error("Choose a valid API key before connecting Gmail.");
+  }
 
   const query = new URLSearchParams({ project_id: projectId });
+  if (apiKeyId) query.set("api_key_id", apiKeyId);
 
   const body = await authenticatedFetch(
     `/api/email-connections/google/start?${query}`,

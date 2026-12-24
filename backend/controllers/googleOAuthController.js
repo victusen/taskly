@@ -13,6 +13,10 @@ import {
   assertProjectCanConnect,
   assertOwnedProject,
 } from "../services/emailConnectionService.js";
+import {
+  assertUserApiKey,
+  setUserApiKeyEmailConnection,
+} from "../services/apiKeyService.js";
 import { assertProjectAccess } from "../services/projectAccessService.js";
 import { upsertGoogleSheetsDatabase } from "../services/scheduleDatabaseService.js";
 
@@ -39,11 +43,22 @@ export async function startGoogleOAuth(
     const userId = req.user.id;
     const purpose = purposeOverride || (req.query.purpose === "database" ? "database" : "mail");
     const projectId = req.query.project_id;
+    const apiKeyId = req.query.api_key_id ?? null;
     if (typeof projectId !== "string") {
       return res.status(400).json({
         success: false,
         message: "A valid project is required to connect Google.",
       });
+    }
+    if (apiKeyId !== null) {
+      if (purpose === "database") {
+        return res.status(400).json({
+          success: false,
+          code: "INVALID_API_KEY",
+          message: "An API key cannot be linked to a Google Sheets connection.",
+        });
+      }
+      await assertUserApiKey(userId, apiKeyId);
     }
     if (purpose === "database") {
       await assertProjectAccess(userId, projectId, {
@@ -55,7 +70,7 @@ export async function startGoogleOAuth(
     }
 
     const nonce = crypto.randomBytes(32).toString("hex");
-    const state = `${nonce}.project.${projectId}${purpose === "database" ? ".database" : ""}`;
+    const state = `${nonce}.project.${projectId}${purpose === "database" ? ".database" : ""}${apiKeyId ? `.apikey.${apiKeyId}` : ""}`;
 
     const stateHash =
       hashState(state);
@@ -115,6 +130,7 @@ export function startGoogleSheetsOAuth(req, res) {
 export async function googleOAuthCallback(req, res) {
   let databaseProjectId = null;
   const projectIdFromState = { value: null };
+  let apiKeyIdFromState = null;
   req.auditContext = {
     action: "google_oauth.callback",
   };
@@ -127,13 +143,17 @@ export async function googleOAuthCallback(req, res) {
     const { code, state, error: oauthError } = req.query;
 
     const stateMatch = typeof state === "string"
-      ? state.match(/^([a-f0-9]{64})\.project\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\.database)?$/i)
+      ? state.match(/^([a-f0-9]{64})\.project\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\.database)?(?:\.apikey\.([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/i)
       : null;
     if (!stateMatch) {
       return res.status(400).send("Invalid OAuth state.");
     }
     projectIdFromState.value = stateMatch[2];
     databaseProjectId = stateMatch[3] ? stateMatch[2] : null;
+    apiKeyIdFromState = stateMatch[4] || null;
+    if (databaseProjectId && apiKeyIdFromState) {
+      return res.status(400).send("Invalid OAuth state.");
+    }
     req.auditContext = {
       ...req.auditContext,
       action: databaseProjectId ? "google_sheets.connect" : "email_connection.google.connect",
@@ -233,6 +253,13 @@ export async function googleOAuthCallback(req, res) {
         email: account.email,
         tokens,
       });
+      if (apiKeyIdFromState) {
+        await setUserApiKeyEmailConnection(
+          oauthState.user_id,
+          apiKeyIdFromState,
+          connection.id,
+        );
+      }
     }
 
     console.log("[GOOGLE OAUTH] Connected", {

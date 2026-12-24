@@ -9,9 +9,19 @@ const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 const SENDER_EMAIL = "usenvictor599@gmail.com";
 const SENDER_NAME = "no-reply";
 const REPLY_TO_EMAIL = "Victor@bzade.app";
-const SUBJECT = "[Bzade] Confirm Your Custom Email Domain";
+const SUBJECT = "[Bzade] Your Custom Email Verification Code";
 export const VERIFICATION_SENDER_EMAIL = SENDER_EMAIL;
 export const BZADE_NOTIFICATION_EMAIL = REPLY_TO_EMAIL;
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
 
 function getSenderCredentials() {
   const encryptedCredentials = {
@@ -56,22 +66,24 @@ function getSenderCredentials() {
   return credentials;
 }
 
-export function buildVerificationCodeMessage({ emailAddress, userName, code }) {
-  const safeName = String(userName || "there").replace(/[\r\n]/g, " ").trim().slice(0, 80) || "there";
+export function buildVerificationCodeMessage({ emailAddress, code }) {
+  const safeCode = escapeHtml(code);
   const body = [
-    `Hello ${safeName},`,
-    "",
-    `You requested to connect ${emailAddress} as the sending mailbox for your Bzade project.`,
-    "Enter this one-time code on the SMTP connection page:",
-    "Verification code:",
-    "",
     code,
     "",
-    "The code expires in 10 minutes and can be used once. If you did not request this, you can ignore this email.",
-    "Your mailbox will not be connected until you finish entering your SMTP settings.",
+    "is your verification code for connecting your mailbox to Bzade.",
     "",
-    "Thanks,",
-    "The Bzade Team",
+    "If you did not request this code, you can ignore this email.",
+    "",
+    "Thanks for using Bzade.",
+  ].join("\n");
+  const htmlBody = [
+    '<p style="margin: 20px 0 24px; font-family: monospace; font-size: 32px; font-weight: 700; letter-spacing: 4px;">',
+    `<strong><code>${safeCode}</code></strong>`,
+    "</p>",
+    "<p>is your verification code for connecting your mailbox to Bzade.</p>",
+    "<p>If you did not request this code, you can ignore this email.</p>",
+    "<p>Thanks for using Bzade.</p>",
   ].join("\n");
 
   return buildRawMessage({
@@ -80,8 +92,8 @@ export function buildVerificationCodeMessage({ emailAddress, userName, code }) {
     recipients: [emailAddress],
     replyTo: REPLY_TO_EMAIL,
     subject: SUBJECT,
-    body,
-    bodyType: "text",
+    textBody: body,
+    htmlBody,
   });
 }
 
@@ -123,13 +135,13 @@ async function getSenderGmailClient() {
   return google.gmail({ version: "v1", auth: oauth2Client });
 }
 
-export async function sendVerificationCodeEmail({ emailAddress, userName, code }) {
+export async function sendVerificationCodeEmail({ emailAddress, code }) {
   const gmail = await getSenderGmailClient();
   try {
     await gmail.users.messages.send({
       userId: "me",
       requestBody: {
-        raw: buildVerificationCodeMessage({ emailAddress, userName, code }),
+        raw: buildVerificationCodeMessage({ emailAddress, code }),
       },
     });
   } catch (error) {

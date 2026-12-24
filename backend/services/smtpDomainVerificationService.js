@@ -63,13 +63,6 @@ async function expireUnverifiedConnection(connection) {
   if (error) throw error;
 }
 
-function getUserName(user) {
-  const metadata = user?.user_metadata || {};
-  const name = metadata.full_name || metadata.name ||
-    [metadata.first_name, metadata.last_name].filter(Boolean).join(" ");
-  return String(name || "there").replace(/[\r\n]/g, " ").trim().slice(0, 80) || "there";
-}
-
 export async function requestSmtpDomainVerification({
   user,
   userId,
@@ -170,7 +163,6 @@ export async function requestSmtpDomainVerification({
   try {
     await sendVerificationCodeEmail({
       emailAddress,
-      userName: getUserName(user),
       code,
     });
   } catch (error) {

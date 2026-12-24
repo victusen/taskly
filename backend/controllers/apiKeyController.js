@@ -5,6 +5,7 @@ import {
   listUserApiKeys,
   setUserApiKeyEmailConnection,
 } from "../services/apiKeyService.js";
+import { sendApiKeyCreatedEmail } from "../services/apiKeyNotificationEmailService.js";
 
 function sendApiKeyError(res, error, action) {
   if (error instanceof ApiKeyServiceError) {
@@ -53,6 +54,37 @@ export const apiKeyController = {
   async create(req, res) {
     try {
       const apiKey = await createUserApiKey(req.user.id, req.body);
+      console.info(`[API_KEY_CREATED] ${JSON.stringify({
+        timestamp: new Date().toISOString(),
+        user_id: req.user.id,
+        user_email: req.user.email || null,
+        api_key_id: apiKey.id,
+        api_name: apiKey.api_name,
+      })}`);
+
+      if (typeof req.user.email === "string" && req.user.email.trim()) {
+        const metadata = req.user.user_metadata || {};
+        const userName = metadata.full_name || metadata.name ||
+          [metadata.first_name, metadata.last_name].filter(Boolean).join(" ") || "there";
+        try {
+          await sendApiKeyCreatedEmail({
+            recipient: req.user.email,
+            apiName: apiKey.api_name,
+            userName,
+          });
+        } catch (error) {
+          console.error("[API KEY CREATED EMAIL] Could not notify account:", {
+            userId: req.user.id,
+            apiKeyId: apiKey.id,
+            error: error?.message || error,
+          });
+        }
+      } else {
+        console.error("[API KEY CREATED EMAIL] Account email is unavailable:", {
+          userId: req.user.id,
+          apiKeyId: apiKey.id,
+        });
+      }
       return res.status(201).json({ success: true, data: { api_key: apiKey } });
     } catch (error) {
       return sendApiKeyError(res, error, "CREATE");

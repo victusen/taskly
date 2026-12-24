@@ -8,14 +8,16 @@ import {
 
 test("connected mail accounts require a subject and valid payload recipients", () => {
   const result = normalizeApiEmailPayload({
-    to: [" first@example.com ", "second@example.com"],
+    to: "first@example.com",
+    from: "Bzade Team",
     subject: "Welcome",
     html: "<h1>Hello</h1><script>alert(1)</script>",
     metadata: { campaign: "welcome" },
   }, true);
 
-  assert.deepEqual(result.payload.to, ["first@example.com", "second@example.com"]);
-  assert.equal(result.requestedRecipientCount, 2);
+  assert.equal(result.payload.to, "first@example.com");
+  assert.equal(result.payload.from, "Bzade Team");
+  assert.equal(result.requestedRecipientCount, 1);
   assert.match(result.payload.html, /<h1>Hello<\/h1>/);
   assert.doesNotMatch(result.payload.html, /script|alert/);
   assert.throws(
@@ -23,21 +25,37 @@ test("connected mail accounts require a subject and valid payload recipients", (
     { code: "INVALID_EMAIL_PAYLOAD" },
   );
   assert.throws(
+    () => normalizeApiEmailPayload({ to: ["one@example.com", "two@example.com"], subject: "Hello", text: "Hi" }, true),
+    { code: "INVALID_EMAIL_PAYLOAD" },
+  );
+  assert.throws(
     () => normalizeApiEmailPayload({ to: "not-an-email", subject: "Hello", text: "Hi" }, true),
+    { code: "INVALID_EMAIL_PAYLOAD" },
+  );
+  assert.throws(
+    () => normalizeApiEmailPayload({ to: " person@example.com ", subject: "Hello", text: "Hi" }, true),
     { code: "INVALID_EMAIL_PAYLOAD" },
   );
 });
 
-test("without a sender the API key ignores payload to and queues an owner preview", () => {
+test("without a sender the API key ignores a valid payload to and queues delivery to the owner", () => {
   const result = normalizeApiEmailPayload({
     to: "not-used@example.com",
     subject: "Monthly update",
-    html: "<p>Preview me</p>",
+    html: "<p>Send this to the key owner</p>",
   }, false);
 
   assert.equal(result.requestedRecipientCount, 1);
   assert.equal(Object.hasOwn(result.payload, "to"), false);
+  assert.equal(Object.hasOwn(result.payload, "from"), false);
   assert.equal(result.payload.subject, "Monthly update");
+  assert.throws(
+    () => normalizeApiEmailPayload({
+      to: ["one@example.com", "two@example.com"],
+      text: "Hi",
+    }, false),
+    { code: "INVALID_EMAIL_PAYLOAD" },
+  );
 });
 
 test("API email payloads reject empty content and non-object metadata", () => {
@@ -51,19 +69,58 @@ test("API email payloads reject empty content and non-object metadata", () => {
   );
 });
 
-test("enforces the request recipient and combined body-size limits", () => {
-  const tooManyRecipients = Array.from({ length: 3_002 }, (_, index) => `user${index}@example.com`);
+test("rejects unsupported fields and subject header injection", () => {
   assert.throws(
-    () => normalizeApiEmailPayload({ to: tooManyRecipients, subject: "Hello", text: "Hi" }, true),
+    () => normalizeApiEmailPayload({ reply_to: "forged@example.com", to: "person@example.com", subject: "Hi", text: "Hello" }, true),
     { code: "INVALID_EMAIL_PAYLOAD" },
   );
+  assert.throws(
+    () => normalizeApiEmailPayload({ to: "person@example.com", subject: "Hello\r\nBcc: other@example.com", text: "Hi" }, true),
+    { code: "INVALID_EMAIL_PAYLOAD" },
+  );
+});
+
+test("accepts only a safe business display name for from, never an address", () => {
+  for (const from of [
+    "victor@bzade.app",
+    "Bzade Team victor@bzade.app",
+    "Acme\r\nBcc: other@example.com",
+    "<b>Acme</b>",
+    false,
+    "a".repeat(101),
+  ]) {
+    assert.throws(
+      () => normalizeApiEmailPayload({
+        from,
+        to: "person@example.com",
+        subject: "Hello",
+        text: "Welcome",
+      }, true),
+      { code: "INVALID_EMAIL_PAYLOAD" },
+    );
+  }
+});
+
+test("enforces the combined body-size limit", () => {
   assert.throws(
     () => normalizeApiEmailPayload({ text: "x".repeat(512 * 1024 + 1) }, false),
     { code: "EMAIL_BODY_TOO_LARGE" },
   );
 });
 
-test("queues owner-preview sends without persisting an ignored recipient address", async () => {
+test("rejects falsey non-string content and removes unsafe text control bytes", () => {
+  assert.throws(
+    () => normalizeApiEmailPayload({ html: false, text: "Hi" }, false),
+    { code: "INVALID_EMAIL_PAYLOAD" },
+  );
+  assert.throws(
+    () => normalizeApiEmailPayload({ html: null, text: "Hi" }, false),
+    { code: "INVALID_EMAIL_PAYLOAD" },
+  );
+  assert.equal(normalizeApiEmailPayload({ text: "Hello\u0000\u0007" }, false).payload.text, "Hello");
+});
+
+test("queues owner-email sends without persisting the ignored recipient address", async () => {
   let queued;
   const database = {
     async rpc(name, args) {
@@ -88,7 +145,7 @@ test("queues owner-preview sends without persisting an ignored recipient address
     send_delay_seconds: 60,
   }, {
     to: "not-used@example.com",
-    html: "<p>Preview</p>",
+    html: "<p>Send this to the key owner</p>",
   }, database);
   const scheduledAt = Date.parse(delivery.due_at);
 

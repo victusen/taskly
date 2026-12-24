@@ -63,10 +63,9 @@ test("Gmail raw messages support HTML notification bodies", () => {
   assert.match(message, /<h1>A project was created<\/h1>$/);
 });
 
-test("mailbox verification messages identify Bzade and include the one-time code", () => {
+test("mailbox verification messages put the code first and keep only the essential copy", () => {
   const raw = buildVerificationCodeMessage({
     emailAddress: "hello@example.com",
-    userName: "Ada Lovelace",
     code: "123456",
   });
   const message = Buffer.from(raw, "base64url").toString("utf8");
@@ -74,7 +73,25 @@ test("mailbox verification messages identify Bzade and include the one-time code
   assert.match(message, /^From: "no-reply" <usenvictor599@gmail\.com>\r\n/m);
   assert.match(message, /^To: hello@example\.com\r\n/m);
   assert.match(message, /^Reply-To: Victor@bzade\.app\r\n/m);
-  assert.match(message, /^Subject: \[Bzade\] Confirm Your Custom Email Domain\r\n/m);
-  assert.match(message, /Verification code:\r?\n\r?\n123456/);
+  assert.match(message, /^Subject: \[Bzade\] Your Custom Email Verification Code\r\n/m);
+  assert.match(message, /^Content-Type: multipart\/alternative; boundary="bzade-[a-f0-9]+"\r\n/m);
+  assert.match(message, /Content-Type: text\/plain; charset=UTF-8/);
+  assert.match(message, /Content-Type: text\/html; charset=UTF-8/);
+  assert.match(message, /\r\n\r\n123456\r?\n\r?\nis your verification code for connecting your mailbox to Bzade\./);
+  assert.match(message, /font-size: 32px; font-weight: 700; letter-spacing: 4px/);
+  assert.match(message, /<strong><code>123456<\/code><\/strong>/);
+  assert.match(message, /If you did not request this code, you can ignore this email\./);
+  assert.match(message, /Thanks for using Bzade\./);
+  assert.doesNotMatch(message, /Hello|You requested to connect|The Bzade Team/);
   assert.doesNotMatch(message, /password may be compromised|unrecognized device/i);
+});
+
+test("mailbox verification HTML escapes the displayed code", () => {
+  const raw = buildVerificationCodeMessage({
+    emailAddress: "hello@example.com",
+    code: "<123>",
+  });
+  const message = Buffer.from(raw, "base64url").toString("utf8");
+
+  assert.match(message, /<code>&lt;123&gt;<\/code>/);
 });

@@ -14,6 +14,7 @@
 
 import { google } from "googleapis";
 import nodemailer from "nodemailer";
+import { randomBytes } from "node:crypto";
 import { waitForSpreadsheetSendSlot } from "./sendRateLimiter.js";
 
 // Gmail OAuth2 
@@ -31,7 +32,19 @@ function formatFromHeader(emailAddress, senderName) {
   return `${phrase} <${emailAddress}>`;
 }
 
-export function buildRawMessage({ from, fromName, recipients, cc = [], bcc = [], replyTo, subject, body, bodyType }) {
+export function buildRawMessage({
+  from,
+  fromName,
+  recipients,
+  cc = [],
+  bcc = [],
+  replyTo,
+  subject,
+  body,
+  bodyType,
+  textBody,
+  htmlBody,
+}) {
   const to = recipients.join(", ");
   const contentType = bodyType === "html" ? "text/html" : "text/plain";
   const headers = [
@@ -41,13 +54,31 @@ export function buildRawMessage({ from, fromName, recipients, cc = [], bcc = [],
   if (cc.length) headers.push(`Cc: ${cc.join(", ")}`);
   if (bcc.length) headers.push(`Bcc: ${bcc.join(", ")}`);
   if (replyTo) headers.push(`Reply-To: ${replyTo}`);
-  headers.push(
-    `Subject: ${subject}`,
-    `MIME-Version: 1.0`,
-    `Content-Type: ${contentType}; charset=UTF-8`,
-    ``,
-    body,
-  );
+  headers.push(`Subject: ${subject}`, "MIME-Version: 1.0");
+  if (textBody !== undefined || htmlBody !== undefined) {
+    if (typeof textBody !== "string" || typeof htmlBody !== "string") {
+      throw new TypeError("Both textBody and htmlBody are required for an alternative email body.");
+    }
+    const boundary = `bzade-${randomBytes(16).toString("hex")}`;
+    headers.push(
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      "",
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      textBody,
+      `--${boundary}`,
+      "Content-Type: text/html; charset=UTF-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      htmlBody,
+      `--${boundary}--`,
+      "",
+    );
+  } else {
+    headers.push(`Content-Type: ${contentType}; charset=UTF-8`, "", body);
+  }
   // RFC 2822: headers and body are separated by a blank line (\r\n\r\n).
   const message = headers.join("\r\n");
 

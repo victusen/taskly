@@ -17,6 +17,7 @@ import apiKeyRoute from "./routes/apiKeyRoute.js";
 import apiEmailRoute from "./routes/apiEmailRoute.js";
 import { startScheduler } from "./workers/startScheduler.js";
 import { getPlannerStatus } from "./workers/planDay.js";
+import { getApiEmailDeliveryWorkerStatus } from "./workers/apiEmailDeliveryWorker.js";
 import { getBillingExpiryStatus } from "./workers/expireBillingPlans.js";
 import { getTodayScheduleRunCounts } from "./services/scheduleRunService.js";
 import { startSelfPing, stopSelfPing } from "./workers/selfPing.js";
@@ -99,6 +100,7 @@ app.get('/', async (req, res) => {
       scheduler: {
         enabled: process.env.ENABLE_SCHEDULER === "true",
         ...getPlannerStatus(),
+        api_email_worker: getApiEmailDeliveryWorkerStatus(),
       },
       billing: getBillingExpiryStatus(),
       schedule_runs_today: scheduleRunsToday,
@@ -133,6 +135,13 @@ app.use((err, req, res, next) => {
       success: false,
       code: "REQUEST_BODY_TOO_LARGE",
       message: "The request body exceeds the 2 MiB limit.",
+    });
+  }
+  if (err?.type === "entity.parse.failed") {
+    return res.status(400).json({
+      success: false,
+      code: "INVALID_JSON_BODY",
+      message: "The request body is not valid JSON. Check its quotes, commas, and braces.",
     });
   }
   console.error("[UNHANDLED]", err);

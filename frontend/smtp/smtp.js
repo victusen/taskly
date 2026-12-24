@@ -7,13 +7,18 @@ import {
   getSmtpDomainVerification,
   requestSmtpDomainVerification,
 } from "../scripts/api/emailConnections.js";
+import { setApiKeyEmailConnection } from "../scripts/api/apiKeys.js";
 
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const API_KEY_ID_PATTERN = PROJECT_ID_PATTERN;
 const ALLOWED_SMTP_PORTS = new Set([25, 465, 587, 2525]);
 const SENDER_EMAIL_PATTERN = /^[^\s@<>()[\]\\,;:"]{1,64}@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 const SENDER_DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/i;
 const query = new URLSearchParams(window.location.search);
 const projectId = query.get("project");
+const rawApiKeyId = query.get("api_key_id");
+const hasValidApiKeyId = !rawApiKeyId || API_KEY_ID_PATTERN.test(rawApiKeyId);
+const apiKeyId = hasValidApiKeyId ? rawApiKeyId : null;
 const provider = query.get("provider") === "yahoo" ? "yahoo" : null;
 const hasValidProject = PROJECT_ID_PATTERN.test(projectId || "");
 const emailDraftKey = `bzade:smtp-sender:${projectId || "unknown"}`;
@@ -116,6 +121,7 @@ function showError(message, target = domainMessage) {
 function setPageQuery({ connection = null, step = null } = {}) {
   const next = new URL("/smtp", window.location.origin);
   if (projectId) next.searchParams.set("project", projectId);
+  if (apiKeyId) next.searchParams.set("api_key_id", apiKeyId);
   if (provider) next.searchParams.set("provider", provider);
   if (connection) next.searchParams.set("connection", connection);
   if (step) next.searchParams.set("step", step);
@@ -314,7 +320,7 @@ smtpForm.addEventListener("submit", async (event) => {
   submitButton.disabled = true;
   submitButton.textContent = "Connecting...";
   try {
-    await addEmailConnection({
+    const result = await addEmailConnection({
       projectId,
       connectionId,
       host,
@@ -323,8 +329,24 @@ smtpForm.addEventListener("submit", async (event) => {
       username,
       password,
     });
+    if (apiKeyId) {
+      if (!PROJECT_ID_PATTERN.test(String(result?.connection?.id || ""))) {
+        throw new Error("The mailbox connected, but the API key link could not be confirmed. Refresh the dashboard and select the account manually.");
+      }
+      try {
+        await setApiKeyEmailConnection(apiKeyId, result.connection.id);
+      } catch (error) {
+        showError(
+          `The mailbox connected to this project, but could not be linked to the API key: ${error.message || "try again from the dashboard API-key list."}`,
+          smtpMessage,
+        );
+        return;
+      }
+    }
     safeStorageRemove(emailDraftKey);
-    showToast("success", "Sending mailbox connected to this project.");
+    showToast("success", apiKeyId
+      ? "Sending mailbox connected to this project and API key."
+      : "Sending mailbox connected to this project.");
     window.setTimeout(() => {
       window.location.assign(`/schedules?project=${encodeURIComponent(projectId)}`);
     }, 700);
@@ -365,6 +387,14 @@ async function restoreConnectionStep() {
 async function initialize() {
   restoreEmailDraft();
   updateDomainSubmitState();
+
+  if (!hasValidApiKeyId) {
+    showError("The API key selected for this connection is invalid.");
+    document.querySelectorAll(".primary-button").forEach((button) => {
+      button.disabled = true;
+    });
+    return;
+  }
 
   if (!hasValidProject) {
     showError("Open this page from the project you want to connect.");

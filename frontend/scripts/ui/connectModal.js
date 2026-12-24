@@ -5,6 +5,7 @@ import { showToast } from "./toast.js";
 const ROOT_ID = "connect-mail-modal";
 const STYLE_ID = "connect-mail-modal-style";
 const PROJECT_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+const API_KEY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATABASE_OPTIONS = [
   {
     id: "google-sheets",
@@ -78,12 +79,12 @@ function close() {
   root?.classList.remove("open");
 }
 
-async function connectGmail(projectId) {
+async function connectGmail(projectId, apiKeyId) {
   if (busy) return;
   busy = true;
   try {
     showToast("info", "Opening Google to connect your Gmail.");
-    await startGoogleConnection(projectId);
+    await startGoogleConnection(projectId, apiKeyId);
   } catch (err) {
     showToast("error", err.message || "Could not start the Gmail connection.");
     busy = false;
@@ -135,11 +136,11 @@ function ensureMarkup() {
     const choice = event.target.closest("[data-cm-choice]")?.dataset.cmChoice;
     if (!choice || !activeProject) return;
 
-    const projectId = activeProject.id;
+    const { id: projectId, apiKeyId } = activeProject;
     close();
 
     if (choice === "gmail") {
-      connectGmail(projectId);
+      connectGmail(projectId, apiKeyId);
       return;
     }
     if (choice === "yahoo") {
@@ -147,7 +148,9 @@ function ensureMarkup() {
       return;
     }
     if (choice === "custom") {
-      window.location.href = `/smtp?project=${encodeURIComponent(projectId)}`;
+      const params = new URLSearchParams({ project: projectId });
+      if (apiKeyId) params.set("api_key_id", apiKeyId);
+      window.location.href = `/smtp?${params}`;
     }
   });
 
@@ -160,15 +163,19 @@ function ensureMarkup() {
  * Opens the modal for one project.
  * The project ID travels with every choice, so the right project is always used.
  */
-export function openConnectModal({ projectId, projectName = "" } = {}) {
+export function openConnectModal({ projectId, projectName = "", apiKeyId = null } = {}) {
   if (!PROJECT_ID_PATTERN.test(String(projectId ?? ""))) {
     showToast("error", "Open a project first, then connect a mail account.");
+    return;
+  }
+  if (apiKeyId !== null && !API_KEY_ID_PATTERN.test(String(apiKeyId))) {
+    showToast("error", "Choose a valid API key before connecting a mail account.");
     return;
   }
 
   ensureMarkup();
   busy = false;
-  activeProject = { id: String(projectId), name: projectName };
+  activeProject = { id: String(projectId), name: projectName, apiKeyId };
   root.querySelector("#cm-sub").textContent =
     "Connect your business mail for this project. All schedules on this business will go through this account.";
   root.querySelector("#cm-project").textContent = `For project: ${projectName || "this project"}`;

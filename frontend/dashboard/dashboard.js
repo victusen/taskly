@@ -68,6 +68,7 @@ const settingsMembersSection = document.getElementById("settings-members-section
 const settingsMembersList = document.getElementById("settings-members-list");
 const settingsInviteBtn = document.getElementById("settings-invite-btn");
 const apiKeyModal = document.getElementById("api-key-modal");
+const apiKeyDialog = apiKeyModal?.querySelector(".api-key-dialog");
 const apiKeyListView = document.getElementById("api-key-list-view");
 const apiKeyCreateView = document.getElementById("api-key-create-view");
 const apiKeyCreatedView = document.getElementById("api-key-created-view");
@@ -90,6 +91,8 @@ const apiKeyFormError = document.getElementById("api-key-form-error");
 const apiKeyList = document.getElementById("api-key-list");
 const apiKeySecretValue = document.getElementById("api-key-secret-value");
 let apiKeyModalOpener = null;
+let apiKeyModalPreviousOverflow = null;
+let apiKeyModalPreviousMainOverflowY = null;
 let apiKeyListRequestVersion = 0;
 let apiKeyListLoadPromise = null;
 let apiKeyListLoaded = false;
@@ -191,8 +194,11 @@ function renderApiKeys(apiKeys, connections = [], projects = []) {
     return;
   }
   setApiKeyListState();
-  const activeProjectsForConnections = projects.filter((project) => project.status === "active");
-  const projectLink = (projectId) => `/schedules?project=${encodeURIComponent(projectId)}`;
+  const activeProjectsForConnections = projects.filter((project) =>
+    project.status === "active" &&
+    !(connections || []).some((connection) =>
+      connection.project_id === project.id && ["active", "unverified"].includes(connection.status)));
+  const hasActiveProject = projects.some((project) => project.status === "active");
   const totalRecipientsSent = apiKeys.reduce((total, key) =>
     total + (Number.isSafeInteger(key.successful_recipient_count) ? key.successful_recipient_count : 0), 0);
   const rows = apiKeys.map((key) => {
@@ -205,11 +211,11 @@ function renderApiKeys(apiKeys, connections = [], projects = []) {
     const selectedConnection = (connections || []).find((connection) =>
       connection.id === key.email_connection_id);
     const senderControl = !Array.isArray(connections)
-      ? '<span class="api-key-connect-link is-disabled">Mail accounts unavailable</span><button type="button" class="api-key-copy" data-reload-api-keys>Refresh</button>'
+      ? '<span class="api-key-connect-link is-disabled">Mail accounts unavailable</span><button type="button" class="api-key-utility-button" data-reload-api-keys>Refresh</button>'
       : `
         <select class="api-key-sender-select" data-api-key-sender="${escapeHtml(key.id)}" aria-label="Mail account for ${escapeHtml(key.api_name)}">
           <option value="" ${key.email_connection_id && selectedConnection ? "" : "selected"}>
-            ${key.email_connection_id && !selectedConnection ? "Bzade preview · linked sender unavailable" : "Bzade preview to owner"}
+            ${key.email_connection_id && !selectedConnection ? "Bzade account email · linked sender unavailable" : "Send to Bzade account email"}
           </option>
           ${activeConnections.map((connection) => `
             <option value="${escapeHtml(connection.id)}" ${connection.id === key.email_connection_id ? "selected" : ""}>
@@ -223,21 +229,27 @@ function renderApiKeys(apiKeys, connections = [], projects = []) {
             ? `${activeProjectsForConnections.length > 1
               ? `<select class="api-key-project-select" data-api-key-project="${escapeHtml(key.id)}" aria-label="Project for a new mail account">${activeProjectsForConnections.map((project) => `<option value="${escapeHtml(project.id)}">${escapeHtml(project.project_name || "Untitled project")}</option>`).join("")}</select>`
               : ""}
-              <a class="api-key-connect-link" data-api-key-add-account href="${projectLink(activeProjectsForConnections[0].id)}" target="_blank" rel="noopener">Connect a mail account</a>
-              <button type="button" class="api-key-copy" data-reload-api-keys>Refresh</button>`
-          : '<span class="api-key-connect-link is-disabled">Create an active project to connect a mail account</span>'}`;
+              <a class="api-key-connect-link" data-api-key-add-account data-api-key="${escapeHtml(key.id)}" href="/schedules?project=${encodeURIComponent(activeProjectsForConnections[0].id)}&connectApiKey=1&api_key_id=${encodeURIComponent(key.id)}">Connect a mail account</a>
+              <button type="button" class="api-key-utility-button" data-reload-api-keys>Refresh</button>`
+          : `<span class="api-key-connect-link is-disabled">${hasActiveProject
+            ? "All active projects already have a mail account; choose one above to switch this key"
+            : "Create an active project to connect a mail account"}</span>`}`;
     return `
       <tr>
         <td>
           <div class="api-key-table-key">
             <span class="api-key-item-name">${escapeHtml(key.api_name)}</span>
-            <span class="api-key-status ${key.status === "revoked" ? "is-revoked" : ""}">${escapeHtml(key.status)}</span>
           </div>
         </td>
+        <td><span class="api-key-status ${key.status === "revoked" ? "is-revoked" : ""}">${escapeHtml(key.status)}</span></td>
         <td>
           <div class="api-key-public-row">
             <code class="api-key-public" title="${escapeHtml(key.public_key)}">${escapeHtml(key.public_key)}</code>
-            <button type="button" class="api-key-copy" data-copy-public-key="${escapeHtml(key.public_key)}">Copy</button>
+            <button type="button" class="api-key-copy" data-copy-public-key="${escapeHtml(key.public_key)}" aria-label="Copy API key ID">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path>
+              </svg>
+            </button>
           </div>
         </td>
         <td>${escapeHtml(createdLabel)}</td>
@@ -254,6 +266,7 @@ function renderApiKeys(apiKeys, connections = [], projects = []) {
       <thead>
         <tr>
           <th scope="col">Key name</th>
+          <th scope="col">Status</th>
           <th scope="col">API key ID</th>
           <th scope="col">Date created</th>
           <th scope="col">Send delay</th>
@@ -319,7 +332,7 @@ async function loadApiKeys({ force = false } = {}) {
       console.error("Could not load API keys:", error);
       if (apiKeyList) {
         setApiKeyListState("error");
-        apiKeyList.innerHTML = '<p>Could not load your API keys. <button type="button" class="api-key-copy" data-reload-api-keys>Try again</button></p>';
+        apiKeyList.innerHTML = '<p>Could not load your API keys. <button type="button" class="api-key-utility-button" data-reload-api-keys>Try again</button></p>';
       }
       apiKeyListLoaded = false;
       showToast("error", error.message || "Could not load your API keys.");
@@ -334,6 +347,10 @@ async function loadApiKeys({ force = false } = {}) {
 }
 
 function showApiKeyListView() {
+  apiKeyDialog?.classList.add("is-list-view");
+  apiKeyDialog?.classList.remove("is-created");
+  apiKeyDialog?.setAttribute("aria-labelledby", "api-key-title");
+  apiKeyDialog?.removeAttribute("aria-label");
   if (apiKeyListView) apiKeyListView.hidden = false;
   if (apiKeyCreateView) apiKeyCreateView.hidden = true;
   if (apiKeyCreatedView) apiKeyCreatedView.hidden = true;
@@ -349,6 +366,9 @@ function updateApiKeyNameCount() {
 }
 
 function showApiKeyCreateView({ showBack = true } = {}) {
+  apiKeyDialog?.classList.remove("is-list-view", "is-created");
+  apiKeyDialog?.setAttribute("aria-labelledby", "api-key-title");
+  apiKeyDialog?.removeAttribute("aria-label");
   if (apiKeyListView) apiKeyListView.hidden = true;
   if (apiKeyCreateView) apiKeyCreateView.hidden = false;
   if (apiKeyCreatedView) apiKeyCreatedView.hidden = true;
@@ -365,6 +385,10 @@ function showApiKeyCreateView({ showBack = true } = {}) {
 }
 
 function showApiKeyCreatedView(secret) {
+  apiKeyDialog?.classList.remove("is-list-view");
+  apiKeyDialog?.classList.add("is-created");
+  apiKeyDialog?.setAttribute("aria-label", "API key created");
+  apiKeyDialog?.removeAttribute("aria-labelledby");
   if (apiKeyListView) apiKeyListView.hidden = true;
   if (apiKeyCreateView) apiKeyCreateView.hidden = true;
   if (apiKeyCreatedView) apiKeyCreatedView.hidden = false;
@@ -374,6 +398,7 @@ function showApiKeyCreatedView(secret) {
   }
   if (apiKeyBackButton) apiKeyBackButton.hidden = true;
   if (apiKeySecretValue) apiKeySecretValue.textContent = secret;
+  resetApiKeyCopyButton();
   apiKeyCreatedDoneButton?.focus();
 }
 
@@ -407,9 +432,16 @@ function openApiKeyModal(opener, { initialView = "list" } = {}) {
     showToast("error", "Could not open API keys. Please refresh the page.");
     return;
   }
+  if (!apiKeyModal.classList.contains("open")) {
+    apiKeyModalPreviousOverflow = document.body.style.overflow;
+    apiKeyModalPreviousMainOverflowY = document.querySelector("main")?.style.overflowY ?? null;
+  }
   apiKeyModalOpener = opener;
   apiKeyModal.classList.add("open");
   apiKeyModal.setAttribute("aria-hidden", "false");
+  document.body.style.overflow = "hidden";
+  const mainContent = document.querySelector("main");
+  if (mainContent) mainContent.style.overflowY = "hidden";
   if (initialView === "create") {
     showApiKeyCreateView({ showBack: false });
   } else {
@@ -424,6 +456,16 @@ function closeApiKeyModal() {
   if (isCreatingApiKey || !apiKeyModal?.classList.contains("open")) return;
   apiKeyModal.classList.remove("open");
   apiKeyModal.setAttribute("aria-hidden", "true");
+  apiKeyDialog?.classList.remove("is-created", "is-list-view");
+  apiKeyDialog?.removeAttribute("aria-label");
+  apiKeyDialog?.setAttribute("aria-labelledby", "api-key-title");
+  document.body.style.overflow = apiKeyModalPreviousOverflow ?? "";
+  const mainContent = document.querySelector("main");
+  if (mainContent && apiKeyModalPreviousMainOverflowY !== null) {
+    mainContent.style.overflowY = apiKeyModalPreviousMainOverflowY;
+  }
+  apiKeyModalPreviousOverflow = null;
+  apiKeyModalPreviousMainOverflowY = null;
   if (apiKeySecretValue) apiKeySecretValue.textContent = "";
   apiKeyModalOpener?.focus();
   apiKeyModalOpener = null;
@@ -455,7 +497,7 @@ apiKeyModal?.addEventListener("click", (event) => {
 apiKeyList?.addEventListener("click", (event) => {
   if (event.target.closest("[data-reload-api-keys]")) void loadApiKeys({ force: true });
   const copyButton = event.target.closest("[data-copy-public-key]");
-  if (copyButton) void copyApiKeyText(copyButton.dataset.copyPublicKey, "API key ID copied.");
+  if (copyButton) void copyApiKeyText(copyButton.dataset.copyPublicKey, copyButton);
 });
 apiKeyList?.addEventListener("change", async (event) => {
   const senderSelect = event.target.closest("[data-api-key-sender]");
@@ -464,7 +506,7 @@ apiKeyList?.addEventListener("change", async (event) => {
     if (!projectSelect) return;
     const accountLink = projectSelect.closest("td")?.querySelector("[data-api-key-add-account]");
     if (accountLink) {
-      accountLink.href = `/schedules?project=${encodeURIComponent(projectSelect.value)}`;
+      accountLink.href = `/schedules?project=${encodeURIComponent(projectSelect.value)}&connectApiKey=1&api_key_id=${encodeURIComponent(projectSelect.dataset.apiKeyProject)}`;
     }
     return;
   }
@@ -473,7 +515,7 @@ apiKeyList?.addEventListener("change", async (event) => {
     await setApiKeyEmailConnection(senderSelect.dataset.apiKeySender, senderSelect.value || null);
     showToast("success", senderSelect.value
       ? "Mail account connected to this API key."
-      : "This key will send previews to your account email.");
+      : "This key will send to your Bzade account email when no sender is connected.");
     await loadApiKeys({ force: true });
   } catch (error) {
     showToast("error", error.message || "Could not update the API key mail account.");
@@ -506,7 +548,8 @@ apiKeyForm?.addEventListener("submit", async (event) => {
     }
   }
   apiKeyCreateButton.disabled = true;
-  apiKeyCreateButton.textContent = "Creating…";
+  const createLabel = apiKeyCreateButton.querySelector(".api-key-create-label");
+  if (createLabel) createLabel.textContent = "Creating…";
   isCreatingApiKey = true;
   if (apiKeyCreateCancelButton) apiKeyCreateCancelButton.disabled = true;
   try {
@@ -531,12 +574,12 @@ apiKeyForm?.addEventListener("submit", async (event) => {
     isCreatingApiKey = false;
     if (apiKeyCreateCancelButton) apiKeyCreateCancelButton.disabled = false;
     apiKeyCreateButton.disabled = false;
-    apiKeyCreateButton.textContent = "Create API key";
+    if (createLabel) createLabel.textContent = "Create API key";
   }
 });
-document.getElementById("api-key-copy")?.addEventListener("click", async () => {
+document.getElementById("api-key-copy")?.addEventListener("click", async (event) => {
   const secret = apiKeySecretValue?.textContent;
-  if (secret) await copyApiKeyText(secret, "API key secret copied.");
+  if (secret) await copyApiKeyText(secret, event.currentTarget);
 });
 
 const apiKeysRequested = new URLSearchParams(window.location.search).get("openApiKeys") === "1";
@@ -547,10 +590,29 @@ if (apiKeysRequested) {
   openApiKeyModal(null);
 }
 
-async function copyApiKeyText(value, successMessage) {
+function setApiKeyCopyButtonState(button, copied) {
+  if (!button) return;
+  button.classList.toggle("is-copied", copied);
+  button.setAttribute("aria-label", copied ? "Copied" : button.dataset.copyLabel || "Copy API key");
+  button.innerHTML = copied
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"></path></svg>';
+}
+
+function resetApiKeyCopyButton() {
+  const button = document.getElementById("api-key-copy");
+  if (!button) return;
+  button.dataset.copyLabel = "Copy API key secret";
+  setApiKeyCopyButtonState(button, false);
+}
+
+async function copyApiKeyText(value, button) {
   try {
     await navigator.clipboard.writeText(value);
-    showToast("success", successMessage);
+    if (button) {
+      if (!button.dataset.copyLabel) button.dataset.copyLabel = button.getAttribute("aria-label") || "Copy API key";
+      setApiKeyCopyButtonState(button, true);
+    }
   } catch (error) {
     console.error("Could not copy API key text:", error);
     showToast("error", "Could not copy the value. Please select and copy it manually.");

@@ -162,7 +162,7 @@ export function cleanEmailHtml(raw) {
     : cleaned;
 }
 
-/* Plain text bodies: remove NUL bytes and outer spaces. */
+/* Plain text bodies: remove control bytes that are unsafe in MIME message content. */
 export function cleanPlainText(raw) {
-  return String(raw ?? "").replace(/\u0000/g, "").trim();
+  return String(raw ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
 }

@@ -37,6 +37,19 @@ import { saveDraft, readDrafts, deleteDraft } from "../scripts/data/drafts.js";
 const PROJECT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NEW_PROJECT_MAIL_PROMPT_PREFIX = "bzade:prompt-connect-mail:";
 const urlParams = new URLSearchParams(window.location.search);
+const API_KEY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const connectApiKeyId = urlParams.get("api_key_id");
+const shouldPromptForApiKeyConnection =
+  urlParams.get("connectApiKey") === "1" && API_KEY_ID_PATTERN.test(connectApiKeyId || "");
+if (urlParams.has("connectApiKey")) {
+  if (!shouldPromptForApiKeyConnection) {
+    showToast("error", "Could not identify the API key for this mail-account connection.");
+  }
+  const cleanedUrl = new URL(window.location.href);
+  cleanedUrl.searchParams.delete("connectApiKey");
+  cleanedUrl.searchParams.delete("api_key_id");
+  window.history.replaceState({}, document.title, `${cleanedUrl.pathname}${cleanedUrl.search}${cleanedUrl.hash}`);
+}
 const rawProjectId = urlParams.get("project");
 const projectId = rawProjectId && PROJECT_ID_PATTERN.test(rawProjectId) ? rawProjectId : null;
 const SCHEDULE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -1879,7 +1892,15 @@ async function updateProjectUI(project) {
       : null;
     projectConnectionKnown = Boolean(project?.id);
     const hasConnection = currentProjectConnection?.status === "active";
-    if (consumeNewProjectMailPrompt(project) && !hasConnection) {
+    if (shouldPromptForApiKeyConnection && project?.id) {
+      window.setTimeout(() => {
+        openConnectModal({
+          projectId: project.id,
+          projectName: project.project_name || "",
+          apiKeyId: connectApiKeyId,
+        });
+      }, 0);
+    } else if (consumeNewProjectMailPrompt(project) && !hasConnection) {
       window.setTimeout(() => {
         openConnectModal({ projectId: project.id, projectName: project.project_name || "" });
       }, 0);

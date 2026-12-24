@@ -30,7 +30,7 @@ function createAuthDatabase({ secretRecord, apiKey }) {
 }
 
 test("authenticates a secret by its hash and rejects revoked keys", async () => {
-  const secret = `tsk_secret_${"a".repeat(43)}`;
+  const secret = `bz_secret_${"a".repeat(43)}`;
   const secretRecord = { api_key_id: "key-1" };
   const apiKey = {
     id: "key-1",
@@ -46,6 +46,8 @@ test("authenticates a secret by its hash and rejects revoked keys", async () => 
     database.calls.find(([type, table]) => type === "eq" && table === "api_key_secrets")[3],
     createHash("sha256").update(secret).digest("hex"),
   );
+  const legacySecret = `tsk_secret_${"c".repeat(43)}`;
+  assert.deepEqual(await authenticateApiKey(legacySecret, createAuthDatabase({ secretRecord, apiKey })), apiKey);
   assert.equal(await authenticateApiKey(`tsk_secret_${"b".repeat(43)}`, createAuthDatabase({
     secretRecord: null,
     apiKey,
