@@ -47,6 +47,7 @@ const allowedOrigins = new Set([
       ]),
 ]);
 
+app.use(apiActionLogger);
 app.use(
   cors({
     origin(origin, callback) {
@@ -73,6 +74,7 @@ app.use(
       "Authorization",
       "Content-Type",
       "X-Bzade-Page-Location",
+      "X-Bzade-Failover-Reason",
     ],
   })
 );
@@ -80,7 +82,6 @@ app.use(
 // app.use(express.json());
 app.set("trust proxy", 2);
 app.use(helmet());
-app.use(apiActionLogger);
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 120 }));
 app.use(express.json({ limit: "2mb" }));
 

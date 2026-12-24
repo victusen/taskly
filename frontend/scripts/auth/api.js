@@ -1,121 +1,87 @@
-
-import { getCurrentSession } from './session.js';
+import { getCurrentSession } from "./session.js";
 import {
-  BACKEND_URL
+  BACKEND_URL,
+  BACKUP_BACKEND_URL,
 } from "../config.js";
+import { fetchWithBackendFailover } from "../api/failoverFetch.js";
+import { showToast } from "../ui/toast.js";
 
-import {
-  showToast
-} from '../ui/toast.js';
-
-
-//const BACKEND_URL = 'http://localhost:3000';
-
+let hasShownBackupNotice = false;
 
 async function ensureValidSession() {
+  const session = await getCurrentSession();
 
-  const session =
-    await getCurrentSession();
-
-    if (!session) {
-      const error = new Error('Please sign in again.');
-      error.status = 401;
-      throw error;
-    }
+  if (!session) {
+    const error = new Error("Please sign in again.");
+    error.status = 401;
+    throw error;
+  }
 
   return session;
 }
 
 async function getAuthHeaders() {
-
-  const session =
-    await ensureValidSession();
+  const session = await ensureValidSession();
 
   return {
-    'Content-Type':
-      'application/json',
-
-    'Authorization':
-      `Bearer ${session.access_token}`,
-
-    'X-Bzade-Page-Location':
-      window.location.pathname
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${session.access_token}`,
+    "X-Bzade-Page-Location": window.location.pathname,
   };
 }
 
-export async function authenticatedFetch(
-  url,
-  options = {}
-) {
+function notifyBackupUse() {
+  if (hasShownBackupNotice) return;
+  hasShownBackupNotice = true;
+  showToast(
+    "warning",
+    "Taskly is temporarily using its backup API service.",
+    { title: "API failover", duration: 8000 },
+  );
+}
 
-  const headers =
-    await getAuthHeaders();
-
-    let response;
-
-    try {
-      response = await fetch(`${BACKEND_URL}${url}`, {
-        ...options,
-        headers: { ...headers, ...options.headers },
-      });
-    } catch {
-      const error = new Error('Cannot reach Bzade. Check your connection and try again.');
-      error.status = 0;
-      throw error;
-    }
-
-  let body = {};
+export async function authenticatedFetch(url, options = {}) {
+  const headers = await getAuthHeaders();
+  let response;
 
   try {
-
-    body =
-      await response.json();
-
+    response = await fetchWithBackendFailover(
+      url,
+      {
+        ...options,
+        headers: { ...headers, ...options.headers },
+      },
+      {
+        primaryUrl: BACKEND_URL,
+        backupUrl: BACKUP_BACKEND_URL,
+        onFailover: notifyBackupUse,
+      },
+    );
   } catch {
-
-    body = {};
-
+    const error = new Error("Cannot reach Bzade. Check your connection and try again.");
+    error.status = 0;
+    throw error;
   }
 
-
-  /* BACKEND NOTICE: If backend included a notice, show it automatically. */
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
+  }
 
   if (body.notice) {
-
-    showToast(
-      body.notice.type,
-      body.notice.message,
-      {
-        title:
-          body.notice.title,
-
-        duration:
-          body.notice.duration
-      }
-    );
-
+    showToast(body.notice.type, body.notice.message, {
+      title: body.notice.title,
+      duration: body.notice.duration,
+    });
   }
 
-  /* HTTP FAILURE */
-
   if (!response.ok) {
-
-    const error =
-      new Error(
-        body.message ||
-        body.error ||
-        'Request failed.'
-      );
-
-    error.status =
-      response.status;
-
-    error.code =
-      body.code;
-
-    error.fieldErrors =
-      body.fieldErrors;
-
+    const error = new Error(body.message || body.error || "Request failed.");
+    error.status = response.status;
+    error.code = body.code;
+    error.fieldErrors = body.fieldErrors;
     throw error;
   }
 

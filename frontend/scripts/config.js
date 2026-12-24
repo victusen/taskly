@@ -1,8 +1,14 @@
 // frontend/scripts/config.js
 
-export const BACKEND_URL = ["localhost", "127.0.0.1"].includes(window.location.hostname)
+const isLocalDevelopment = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+export const BACKEND_URL = isLocalDevelopment
   ? "http://localhost:3000"
   : "https://api.bzade.app";
+
+export const BACKUP_BACKEND_URL = isLocalDevelopment
+  ? ""
+  : "https://taskly.pxxl.click";
 
 export const ROUTES = {
   home: "/",

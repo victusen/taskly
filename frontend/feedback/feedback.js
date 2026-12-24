@@ -1,5 +1,9 @@
-import { BACKEND_URL } from "../scripts/config.js";
+import {
+  BACKEND_URL,
+  BACKUP_BACKEND_URL,
+} from "../scripts/config.js";
 import { getSession } from "../scripts/auth/auth.js";
+import { fetchWithBackendFailover } from "../scripts/api/failoverFetch.js";
 
 const form = document.getElementById("feedback-form");
 const messageInput = document.getElementById("feedback-message");
@@ -68,7 +72,10 @@ form?.addEventListener("submit", async (event) => {
 
   try {
     const session = await getSession();
-    const headers = { "Content-Type": "application/json" };
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Bzade-Page-Location": window.location.pathname,
+    };
     if (session) {
       if (!session.access_token) {
         throw new Error("Could not verify your signed-in account. Please refresh and try again.");
@@ -76,11 +83,20 @@ form?.addEventListener("submit", async (event) => {
       headers.Authorization = `Bearer ${session.access_token}`;
     }
 
-    const response = await fetch(`${BACKEND_URL}/api/feedback`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-    });
+    const response = await fetchWithBackendFailover(
+      "/api/feedback",
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      },
+      {
+        primaryUrl: BACKEND_URL,
+        backupUrl: BACKUP_BACKEND_URL,
+        onFailover: () => showStatus("Primary service unavailable; using backup API.", "pending"),
+      },
+    );
+
     let result = {};
     try {
       result = await response.json();

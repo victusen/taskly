@@ -111,6 +111,133 @@ test("logs the page location without retaining URL query parameters", () => {
   assert.equal(refererLog.page_location, "/schedules");
 });
 
+test("records failover metadata and emits an immediate request-arrival log", () => {
+  const req = {
+    method: "GET",
+    path: "/api/account",
+    originalUrl: "/api/account",
+    hostname: "taskly.pxxl.click",
+    ip: "203.0.113.8",
+    headers: {
+      "x-bzade-failover-reason": "http_503",
+      "x-bzade-page-location": "/dashboard",
+      "cf-ipcountry": "NG",
+    },
+    params: {},
+    body: {},
+    query: {},
+  };
+  const failoverLog = buildApiActionLog(req, 200, 3, timestamp);
+  assert.deepEqual(failoverLog.failover, {
+    from: "api.bzade.app",
+    to: "taskly.pxxl.click",
+    reason: "http_503",
+  });
+
+  const res = new EventEmitter();
+  res.statusCode = 200;
+  res.setHeader = () => {};
+  const originalInfo = console.info;
+  const entries = [];
+  console.info = (entry) => entries.push(entry);
+  try {
+    apiActionLogger(req, res, () => {});
+    assert.equal(entries.length, 1);
+    assert.match(entries[0], /"event":"api_failover_received"/);
+    assert.match(entries[0], /"client_ip":"203\.0\.113\.8"/);
+    assert.match(entries[0], /"page_location":"\/dashboard"/);
+    assert.match(entries[0], /"country":\{"code":"NG"/);
+    res.emit("finish");
+  } finally {
+    console.info = originalInfo;
+  }
+  assert.equal(entries.length, 2);
+});
+
+test("ignores invalid failover reason headers", () => {
+  const log = buildApiActionLog({
+    method: "GET",
+    path: "/api/account",
+    headers: { "x-bzade-failover-reason": "http_503\n forged" },
+    params: {},
+    body: {},
+    query: {},
+  }, 200, 3, timestamp);
+
+  assert.equal("failover" in log, false);
+});
+
+test("logs root and CORS preflight requests with IP and available location metadata", () => {
+  const req = {
+    method: "OPTIONS",
+    path: "/api/account",
+    originalUrl: "/api/account",
+    hostname: "taskly.pxxl.click",
+    ip: "203.0.113.8",
+    headers: {
+      origin: "https://bzade.app",
+      "x-vercel-ip-country": "US",
+    },
+    params: {},
+    body: {},
+    query: {},
+  };
+  const res = new EventEmitter();
+  res.statusCode = 204;
+  res.setHeader = () => {};
+  const originalInfo = console.info;
+  const entries = [];
+  console.info = (entry) => entries.push(entry);
+  try {
+    apiActionLogger(req, res, () => {});
+    res.emit("finish");
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(entries.length, 1);
+  assert.match(entries[0], /"method":"OPTIONS"/);
+  assert.match(entries[0], /"path":"\/api\/account"/);
+  assert.match(entries[0], /"client_ip":"203\.0\.113\.8"/);
+  assert.match(entries[0], /"country":\{"code":"US","name":"United States","source":"x-vercel-ip-country"\}/);
+  assert.match(entries[0], /"request_origin":"https:\/\/bzade\.app"/);
+
+  const healthLog = buildApiActionLog({
+    method: "GET",
+    path: "/",
+    ip: "203.0.113.9",
+    headers: {},
+  }, 200, 1, timestamp);
+  assert.equal(healthLog.path, "/");
+  assert.equal(healthLog.client_ip, "203.0.113.9");
+});
+
+test("logs requests that disconnect before finishing", () => {
+  const req = {
+    method: "GET",
+    path: "/api/account",
+    headers: {},
+    ip: "203.0.113.8",
+  };
+  const res = new EventEmitter();
+  res.statusCode = 200;
+  res.writableFinished = false;
+  res.setHeader = () => {};
+  const originalInfo = console.info;
+  const entries = [];
+  console.info = (entry) => entries.push(entry);
+  try {
+    apiActionLogger(req, res, () => {});
+    res.emit("close");
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(entries.length, 1);
+  assert.match(entries[0], /"status_code":499/);
+  assert.match(entries[0], /"result_code":"CLIENT_DISCONNECTED"/);
+});
+
 test("labels API key creation and retrieval without logging key material", () => {
   const createLog = buildApiActionLog({
     method: "POST",

@@ -38,15 +38,53 @@ function firstValue(...values) {
 }
 
 function getCountry(req) {
-  const rawCode = req.headers?.["cf-ipcountry"] || req.get?.("cf-ipcountry") || "";
-  const countryCode = String(rawCode).trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(countryCode) || countryCode === "XX") return null;
+  const countryHeaders = [
+    ["cf-ipcountry", "cf-ipcountry"],
+    ["x-vercel-ip-country", "x-vercel-ip-country"],
+    ["cloudfront-viewer-country", "cloudfront-viewer-country"],
+  ];
+  for (const [header, source] of countryHeaders) {
+    const rawCode = req.headers?.[header] || req.get?.(header) || "";
+    const countryCode = String(rawCode).trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(countryCode) || countryCode === "XX") continue;
 
-  const countryName = new Intl.DisplayNames(["en"], { type: "region" }).of(countryCode);
+    const countryName = new Intl.DisplayNames(["en"], { type: "region" }).of(countryCode);
+    return {
+      code: countryCode,
+      name: countryName || countryCode,
+      source,
+    };
+  }
+  return null;
+}
+
+function getRequestOrigin(req) {
+  const rawOrigin = req.headers?.origin;
+  if (typeof rawOrigin !== "string" || rawOrigin.length > 512) return null;
+  try {
+    const origin = new URL(rawOrigin);
+    return origin.protocol === "http:" || origin.protocol === "https:"
+      ? origin.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function getFailoverInfo(req) {
+  const reason = req.headers?.["x-bzade-failover-reason"];
+  if (
+    typeof reason !== "string" ||
+    !/^(?:network_error|health_network_error|http_5\d\d|health_http_\d{3})$/.test(reason)
+  ) {
+    return null;
+  }
+
+  const destinationHost = firstValue(req.hostname, req.headers?.host);
   return {
-    code: countryCode,
-    name: countryName || countryCode,
-    source: "cf-ipcountry",
+    from: "api.bzade.app",
+    to: destinationHost,
+    reason,
   };
 }
 
@@ -106,6 +144,8 @@ export function buildApiActionLog(req, statusCode, durationMs, timestamp = new D
     : rawSchedulePathId;
   const projectPathId = getPathId(path, /^\/api\/projects\/([^/]+)(?:\/|$)/);
   const spreadsheetPathId = getPathId(path, /^\/api\/google-sheets\/([^/]+)\/(?:sheets|columns)\/?$/);
+  const failover = getFailoverInfo(req);
+  const requestOrigin = getRequestOrigin(req);
 
   return {
     timestamp: timestamp.toISOString(),
@@ -152,17 +192,29 @@ export function buildApiActionLog(req, statusCode, durationMs, timestamp = new D
     membership_id: firstValue(req.auditContext?.membershipId, params.membershipId),
     client_ip: safeId(req.ip),
     country: getCountry(req),
+    ...(requestOrigin ? { request_origin: requestOrigin } : {}),
+    ...(failover ? { failover } : {}),
   };
 }
 
 export function apiActionLogger(req, res, next) {
-  if (!String(req.path || req.originalUrl || "").startsWith("/api/") || req.method === "OPTIONS") {
-    return next();
-  }
-
   const startedAt = process.hrtime.bigint();
   req.requestId = randomUUID();
   res.setHeader("x-request-id", req.requestId);
+  const failover = getFailoverInfo(req);
+  if (failover) {
+    console.info(`[API_FAILOVER] ${JSON.stringify({
+      timestamp: new Date().toISOString(),
+      event: "api_failover_received",
+      request_id: req.requestId,
+      method: String(req.method || "UNKNOWN").toUpperCase(),
+      path: getPath(req),
+      page_location: getPageLocation(req),
+      client_ip: safeId(req.ip),
+      country: getCountry(req),
+      ...failover,
+    })}`);
+  }
   const json = res.json;
   res.json = function logJsonResult(body) {
     const path = getPath(req);
@@ -187,10 +239,23 @@ export function apiActionLogger(req, res, next) {
     }
     return json.call(this, body);
   };
-  res.on("finish", () => {
+  let logged = false;
+  const writeLog = (statusCode) => {
+    if (logged) return;
+    logged = true;
     const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
-    const log = buildApiActionLog(req, res.statusCode, durationMs);
+    const log = buildApiActionLog(req, statusCode, durationMs);
     console.info(`[API_ACTION] ${JSON.stringify(log)}`);
+  };
+  res.on("finish", () => writeLog(res.statusCode));
+  res.on("close", () => {
+    if (logged || res.writableFinished) return;
+    req.auditContext = {
+      ...req.auditContext,
+      outcome: "failure",
+      resultCode: "CLIENT_DISCONNECTED",
+    };
+    writeLog(499);
   });
   return next();
 }
