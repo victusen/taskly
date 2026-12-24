@@ -21,7 +21,6 @@ import {
 window.bzShowAudiences = () => showToast("info", "Audiences are coming soon. Track subscriber segments here.");
 window.bzShowTeam = () => showToast("info", "Open a project's settings to manage its collaborators.");
 
-const API_PROJECTS_SOON_MESSAGE = "API connections are still in the works. We'll notify you when they're ready.";
 const NAV_TOAST_MESSAGES = {
   notifications: "Coming soon.",
 };
@@ -71,11 +70,16 @@ const settingsInviteBtn = document.getElementById("settings-invite-btn");
 const apiKeyModal = document.getElementById("api-key-modal");
 const apiKeyListView = document.getElementById("api-key-list-view");
 const apiKeyCreateView = document.getElementById("api-key-create-view");
+const apiKeyCreatedView = document.getElementById("api-key-created-view");
 const apiKeyHeaderTitle = document.getElementById("api-key-title");
+const apiKeyHeaderDescription = document.getElementById("api-key-description");
 const apiKeyOpenCreateButton = document.getElementById("api-key-open-create");
 const apiKeyCancelButton = document.getElementById("api-key-cancel");
+const apiKeyCreateCancelButton = document.getElementById("api-key-create-cancel");
+const apiKeyCreatedDoneButton = document.getElementById("api-key-created-done");
 const apiKeyBackButton = document.getElementById("api-key-back");
 const apiKeyNameInput = document.getElementById("api-key-name");
+const apiKeyNameCount = document.getElementById("api-key-name-count");
 const apiKeyForm = document.getElementById("api-key-form");
 const apiKeyCreateButton = document.getElementById("api-key-create");
 const apiKeySendMode = document.getElementById("api-key-send-mode");
@@ -84,10 +88,12 @@ const apiKeyDelayValue = document.getElementById("api-key-delay-value");
 const apiKeyDelayUnit = document.getElementById("api-key-delay-unit");
 const apiKeyFormError = document.getElementById("api-key-form-error");
 const apiKeyList = document.getElementById("api-key-list");
-const apiKeySecretPanel = document.getElementById("api-key-secret-panel");
 const apiKeySecretValue = document.getElementById("api-key-secret-value");
 let apiKeyModalOpener = null;
 let apiKeyListRequestVersion = 0;
+let apiKeyListLoadPromise = null;
+let apiKeyListLoaded = false;
+let isCreatingApiKey = false;
 
 let pendingDeleteProject = null;
 let activeProjects = [];
@@ -278,57 +284,97 @@ function formatApiKeySendDelay(seconds) {
   return `${amount} ${unit.label}${amount === 1 ? "" : "s"} after payload arrives`;
 }
 
-async function loadApiKeys() {
+async function loadApiKeys({ force = false } = {}) {
+  if (!force && apiKeyListLoaded) return;
+  if (!force && apiKeyListLoadPromise) return apiKeyListLoadPromise;
+
   const requestVersion = ++apiKeyListRequestVersion;
   if (apiKeyList) {
     setApiKeyListState("loading");
     apiKeyList.innerHTML = '<p class="api-key-loading">Loading your keys…</p>';
   }
+  const request = (async () => {
+    try {
+      const [keyResult, connectionResult] = await Promise.allSettled([
+        listApiKeys(),
+        listApiKeyEmailConnections(),
+      ]);
+      if (keyResult.status === "rejected") throw keyResult.reason;
+      if (requestVersion !== apiKeyListRequestVersion) return;
+      if (connectionResult.status === "rejected") {
+        console.error("Could not load API-key mail accounts:", connectionResult.reason);
+        renderApiKeys(keyResult.value, null, []);
+        showToast("error", connectionResult.reason.message || "Could not load connected mail accounts.");
+        apiKeyListLoaded = false;
+        return;
+      }
+      renderApiKeys(
+        keyResult.value,
+        connectionResult.value.connections,
+        connectionResult.value.projects,
+      );
+      apiKeyListLoaded = true;
+    } catch (error) {
+      if (requestVersion !== apiKeyListRequestVersion) return;
+      console.error("Could not load API keys:", error);
+      if (apiKeyList) {
+        setApiKeyListState("error");
+        apiKeyList.innerHTML = '<p>Could not load your API keys. <button type="button" class="api-key-copy" data-reload-api-keys>Try again</button></p>';
+      }
+      apiKeyListLoaded = false;
+      showToast("error", error.message || "Could not load your API keys.");
+    }
+  })();
+  apiKeyListLoadPromise = request;
   try {
-    const [keyResult, connectionResult] = await Promise.allSettled([
-      listApiKeys(),
-      listApiKeyEmailConnections(),
-    ]);
-    if (keyResult.status === "rejected") throw keyResult.reason;
-    if (requestVersion !== apiKeyListRequestVersion) return;
-    if (connectionResult.status === "rejected") {
-      console.error("Could not load API-key mail accounts:", connectionResult.reason);
-      renderApiKeys(keyResult.value, null, []);
-      showToast("error", connectionResult.reason.message || "Could not load connected mail accounts.");
-      return;
-    }
-    renderApiKeys(
-      keyResult.value,
-      connectionResult.value.connections,
-      connectionResult.value.projects,
-    );
-  } catch (error) {
-    if (requestVersion !== apiKeyListRequestVersion) return;
-    console.error("Could not load API keys:", error);
-    if (apiKeyList) {
-      setApiKeyListState("error");
-      apiKeyList.innerHTML = '<p>Could not load your API keys. <button type="button" class="api-key-copy" data-reload-api-keys>Try again</button></p>';
-    }
-    showToast("error", error.message || "Could not load your API keys.");
+    await request;
+  } finally {
+    if (apiKeyListLoadPromise === request) apiKeyListLoadPromise = null;
   }
 }
 
 function showApiKeyListView() {
   if (apiKeyListView) apiKeyListView.hidden = false;
   if (apiKeyCreateView) apiKeyCreateView.hidden = true;
+  if (apiKeyCreatedView) apiKeyCreatedView.hidden = true;
   if (apiKeyHeaderTitle) apiKeyHeaderTitle.textContent = "API keys";
+  if (apiKeyHeaderDescription) apiKeyHeaderDescription.textContent = "Manage your keys and delivery settings.";
   if (apiKeyBackButton) apiKeyBackButton.hidden = true;
 }
 
-function showApiKeyCreateView() {
+function updateApiKeyNameCount() {
+  if (apiKeyNameCount && apiKeyNameInput) {
+    apiKeyNameCount.textContent = `${apiKeyNameInput.value.length}/100`;
+  }
+}
+
+function showApiKeyCreateView({ showBack = true } = {}) {
   if (apiKeyListView) apiKeyListView.hidden = true;
   if (apiKeyCreateView) apiKeyCreateView.hidden = false;
+  if (apiKeyCreatedView) apiKeyCreatedView.hidden = true;
   if (apiKeyHeaderTitle) apiKeyHeaderTitle.textContent = "Create an API key";
-  if (apiKeyBackButton) apiKeyBackButton.hidden = false;
+  if (apiKeyHeaderDescription) {
+    apiKeyHeaderDescription.textContent = "Name your key and choose when its emails should be sent.";
+  }
+  if (apiKeyBackButton) apiKeyBackButton.hidden = !showBack;
   apiKeyForm?.reset();
   clearApiKeyFormError();
   if (apiKeyDelayFields) apiKeyDelayFields.hidden = true;
+  updateApiKeyNameCount();
   apiKeyNameInput?.focus();
+}
+
+function showApiKeyCreatedView(secret) {
+  if (apiKeyListView) apiKeyListView.hidden = true;
+  if (apiKeyCreateView) apiKeyCreateView.hidden = true;
+  if (apiKeyCreatedView) apiKeyCreatedView.hidden = false;
+  if (apiKeyHeaderTitle) apiKeyHeaderTitle.textContent = "API key created";
+  if (apiKeyHeaderDescription) {
+    apiKeyHeaderDescription.textContent = "Copy your secret now; it will only be shown once.";
+  }
+  if (apiKeyBackButton) apiKeyBackButton.hidden = true;
+  if (apiKeySecretValue) apiKeySecretValue.textContent = secret;
+  apiKeyCreatedDoneButton?.focus();
 }
 
 function clearApiKeyFormError() {
@@ -336,21 +382,27 @@ function clearApiKeyFormError() {
     apiKeyFormError.textContent = "";
     apiKeyFormError.hidden = true;
   }
+  apiKeyNameInput?.removeAttribute("aria-invalid");
   apiKeyDelayValue?.removeAttribute("aria-invalid");
   apiKeyDelayUnit?.removeAttribute("aria-invalid");
 }
 
-function showApiKeyFormError(message) {
+function showApiKeyFormError(message, field = "delay") {
   if (apiKeyFormError) {
     apiKeyFormError.textContent = message;
     apiKeyFormError.hidden = false;
+  }
+  if (field === "name") {
+    apiKeyNameInput?.setAttribute("aria-invalid", "true");
+    apiKeyNameInput?.focus();
+    return;
   }
   apiKeyDelayValue?.setAttribute("aria-invalid", "true");
   apiKeyDelayUnit?.setAttribute("aria-invalid", "true");
   apiKeyDelayValue?.focus();
 }
 
-function openApiKeyModal(opener) {
+function openApiKeyModal(opener, { initialView = "list" } = {}) {
   if (!apiKeyModal) {
     showToast("error", "Could not open API keys. Please refresh the page.");
     return;
@@ -358,21 +410,20 @@ function openApiKeyModal(opener) {
   apiKeyModalOpener = opener;
   apiKeyModal.classList.add("open");
   apiKeyModal.setAttribute("aria-hidden", "false");
-  showApiKeyListView();
-  if (apiKeySecretPanel) apiKeySecretPanel.hidden = true;
+  if (initialView === "create") {
+    showApiKeyCreateView({ showBack: false });
+  } else {
+    showApiKeyListView();
+    apiKeyOpenCreateButton?.focus();
+    void loadApiKeys();
+  }
   if (apiKeySecretValue) apiKeySecretValue.textContent = "";
-  apiKeyForm?.reset();
-  clearApiKeyFormError();
-  if (apiKeyDelayFields) apiKeyDelayFields.hidden = true;
-  apiKeyOpenCreateButton?.focus();
-  void loadApiKeys();
 }
 
 function closeApiKeyModal() {
-  if (!apiKeyModal?.classList.contains("open")) return;
+  if (isCreatingApiKey || !apiKeyModal?.classList.contains("open")) return;
   apiKeyModal.classList.remove("open");
   apiKeyModal.setAttribute("aria-hidden", "true");
-  if (apiKeySecretPanel) apiKeySecretPanel.hidden = true;
   if (apiKeySecretValue) apiKeySecretValue.textContent = "";
   apiKeyModalOpener?.focus();
   apiKeyModalOpener = null;
@@ -380,7 +431,16 @@ function closeApiKeyModal() {
 
 apiKeyCancelButton?.addEventListener("click", closeApiKeyModal);
 apiKeyOpenCreateButton?.addEventListener("click", showApiKeyCreateView);
-apiKeyBackButton?.addEventListener("click", showApiKeyListView);
+apiKeyCreateCancelButton?.addEventListener("click", closeApiKeyModal);
+apiKeyCreatedDoneButton?.addEventListener("click", closeApiKeyModal);
+apiKeyBackButton?.addEventListener("click", () => {
+  showApiKeyListView();
+  void loadApiKeys();
+});
+apiKeyNameInput?.addEventListener("input", () => {
+  updateApiKeyNameCount();
+  clearApiKeyFormError();
+});
 apiKeySendMode?.addEventListener("change", () => {
   const isDelayed = apiKeySendMode.value === "delayed";
   if (apiKeyDelayFields) apiKeyDelayFields.hidden = !isDelayed;
@@ -393,7 +453,7 @@ apiKeyModal?.addEventListener("click", (event) => {
   if (event.target === apiKeyModal) closeApiKeyModal();
 });
 apiKeyList?.addEventListener("click", (event) => {
-  if (event.target.closest("[data-reload-api-keys]")) void loadApiKeys();
+  if (event.target.closest("[data-reload-api-keys]")) void loadApiKeys({ force: true });
   const copyButton = event.target.closest("[data-copy-public-key]");
   if (copyButton) void copyApiKeyText(copyButton.dataset.copyPublicKey, "API key ID copied.");
 });
@@ -414,7 +474,7 @@ apiKeyList?.addEventListener("change", async (event) => {
     showToast("success", senderSelect.value
       ? "Mail account connected to this API key."
       : "This key will send previews to your account email.");
-    await loadApiKeys();
+    await loadApiKeys({ force: true });
   } catch (error) {
     showToast("error", error.message || "Could not update the API key mail account.");
   } finally {
@@ -447,27 +507,31 @@ apiKeyForm?.addEventListener("submit", async (event) => {
   }
   apiKeyCreateButton.disabled = true;
   apiKeyCreateButton.textContent = "Creating…";
+  isCreatingApiKey = true;
+  if (apiKeyCreateCancelButton) apiKeyCreateCancelButton.disabled = true;
   try {
     const apiKey = await createApiKey(apiKeyNameInput.value, {
       sendDelayValue,
       sendDelayUnit,
     });
-    if (apiKeySecretValue) apiKeySecretValue.textContent = apiKey.secret;
-    if (apiKeySecretPanel) apiKeySecretPanel.hidden = false;
-    showApiKeyListView();
+    showApiKeyCreatedView(apiKey.secret);
     apiKeyForm.reset();
     if (apiKeyDelayFields) apiKeyDelayFields.hidden = true;
-    showToast("success", "API key created. Copy your secret now; it will not be shown again.");
-    await loadApiKeys();
+    updateApiKeyNameCount();
+    void loadApiKeys({ force: true });
   } catch (error) {
     if (error.code === "INVALID_SEND_DELAY") {
       showApiKeyFormError(error.message);
+    } else if (error.code === "INVALID_API_KEY_NAME") {
+      showApiKeyFormError(error.message, "name");
     } else {
       showToast("error", error.message || "Could not create your API key.");
     }
   } finally {
+    isCreatingApiKey = false;
+    if (apiKeyCreateCancelButton) apiKeyCreateCancelButton.disabled = false;
     apiKeyCreateButton.disabled = false;
-    apiKeyCreateButton.textContent = "Create key";
+    apiKeyCreateButton.textContent = "Create API key";
   }
 });
 document.getElementById("api-key-copy")?.addEventListener("click", async () => {
@@ -1229,7 +1293,8 @@ function closeModal() {
 function showProjectCreationStep(type, button) {
   if (isCreatingBusiness || !projectTypeStep || !projectCreateStep) return;
   if (type === "api") {
-    showToast("info", API_PROJECTS_SOON_MESSAGE);
+    closeModal();
+    openApiKeyModal(document.getElementById("add-business-card"), { initialView: "create" });
     return;
   }
   selectedProjectType = type;
@@ -1377,6 +1442,7 @@ async function createBusiness(input) {
 
 // Initial load
 void refreshDashboardMetrics();
+void loadApiKeys();
 renderDashboardProjects();
 window.setInterval(() => {
   if (document.visibilityState === "visible") {

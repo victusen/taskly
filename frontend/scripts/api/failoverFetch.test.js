@@ -18,16 +18,12 @@ function response(status, body = {}) {
 test("retries safe reads on the backup after a primary server error", async () => {
   const calls = [];
   let backupReason;
-  let notifiedReason;
   const result = await fetchWithBackendFailover(
     "/api/account",
     {},
     {
       primaryUrl: PRIMARY,
       backupUrl: BACKUP,
-      onFailover: (reason) => {
-        notifiedReason = reason;
-      },
       fetchImpl: async (url, options = {}) => {
         calls.push(url);
         if (url.startsWith(BACKUP)) {
@@ -46,7 +42,6 @@ test("retries safe reads on the backup after a primary server error", async () =
   ]);
   assert.equal(result.status, 200);
   assert.equal(backupReason, "http_503");
-  assert.equal(notifiedReason, "http_503");
 });
 
 test("retries safe reads after a primary network failure", async () => {

@@ -99,10 +99,6 @@ function getAction(method, path) {
     || `${method.toLowerCase()} ${path}`;
 }
 
-function getPathId(path, pattern) {
-  return path.match(pattern)?.[1] || null;
-}
-
 function getPageLocation(req) {
   const candidates = [
     req.headers?.["x-bzade-page-location"],
@@ -135,15 +131,6 @@ export function buildApiActionLog(req, statusCode, durationMs, timestamp = new D
   const method = String(req.method || "UNKNOWN").toUpperCase();
   const path = getPath(req);
   const userId = firstValue(req.auditContext?.userId, req.user?.id);
-  const params = req.params || {};
-  const body = req.body || {};
-  const query = req.query || {};
-  const rawSchedulePathId = getPathId(path, /^\/api\/schedules\/([^/]+)(?:\/|$)/);
-  const schedulePathId = ["generate-email", "send-now"].includes(rawSchedulePathId)
-    ? null
-    : rawSchedulePathId;
-  const projectPathId = getPathId(path, /^\/api\/projects\/([^/]+)(?:\/|$)/);
-  const spreadsheetPathId = getPathId(path, /^\/api\/google-sheets\/([^/]+)\/(?:sheets|columns)\/?$/);
   const failover = getFailoverInfo(req);
   const requestOrigin = getRequestOrigin(req);
 
@@ -161,35 +148,6 @@ export function buildApiActionLog(req, statusCode, durationMs, timestamp = new D
     duration_ms: Math.max(0, Math.round(durationMs)),
     user_id: userId || "unauthenticated",
     user_email: firstValue(req.auditContext?.userEmail, req.user?.email),
-    project_id: firstValue(
-      req.auditContext?.projectId,
-      params.projectId,
-      params.project_id,
-      body.project_id,
-      query.project_id,
-      projectPathId,
-    ),
-    schedule_id: firstValue(
-      req.auditContext?.scheduleId,
-      params.scheduleId,
-      body.schedule_id,
-      query.schedule_id,
-      schedulePathId,
-    ),
-    connection_id: firstValue(
-      req.auditContext?.connectionId,
-      params.connectionId,
-      body.connection_id,
-      body.email_connection_id,
-      query.connection_id,
-    ),
-    spreadsheet_id: firstValue(req.auditContext?.spreadsheetId, params.spreadsheetId, spreadsheetPathId),
-    connected_account_email: firstValue(req.auditContext?.connectedAccountEmail),
-    invitation_id: firstValue(req.auditContext?.invitationId),
-    invitation_ids: Array.isArray(req.auditContext?.invitationIds)
-      ? req.auditContext.invitationIds.map(safeId).filter(Boolean).slice(0, 10)
-      : null,
-    membership_id: firstValue(req.auditContext?.membershipId, params.membershipId),
     client_ip: safeId(req.ip),
     country: getCountry(req),
     ...(requestOrigin ? { request_origin: requestOrigin } : {}),
@@ -217,23 +175,10 @@ export function apiActionLogger(req, res, next) {
   }
   const json = res.json;
   res.json = function logJsonResult(body) {
-    const path = getPath(req);
-    const createdProjectId = req.method === "POST" && /^\/api\/projects\/?$/.test(path)
-      ? safeId(body?.data?.id || body?.data?.project_id)
-      : null;
-    const createdScheduleId = req.method === "POST" && /^\/api\/schedules(?:\/send-now)?\/?$/.test(path)
-      ? safeId(body?.data?.id || body?.data?.schedule?.id)
-      : null;
-    const invitationIds = req.method === "POST" && /^\/api\/invitations\/?$/.test(path)
-      ? (Array.isArray(body?.data?.invitation_ids) ? body.data.invitation_ids.map(safeId).filter(Boolean).slice(0, 10) : [])
-      : null;
-    if (typeof body?.code === "string" || createdProjectId || createdScheduleId || invitationIds?.length || body?.success === false) {
+    if (typeof body?.code === "string" || body?.success === false) {
       req.auditContext = {
         ...req.auditContext,
         ...(typeof body?.code === "string" ? { resultCode: body.code } : {}),
-        ...(createdProjectId ? { projectId: createdProjectId } : {}),
-        ...(createdScheduleId ? { scheduleId: createdScheduleId } : {}),
-        ...(invitationIds?.length ? { invitationIds } : {}),
         ...(body?.success === false ? { outcome: "failure" } : {}),
       };
     }

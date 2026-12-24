@@ -4,9 +4,6 @@ import {
   BACKUP_BACKEND_URL,
 } from "../config.js";
 import { fetchWithBackendFailover } from "../api/failoverFetch.js";
-import { showToast } from "../ui/toast.js";
-
-let hasShownBackupNotice = false;
 
 async function ensureValidSession() {
   const session = await getCurrentSession();
@@ -30,16 +27,6 @@ async function getAuthHeaders() {
   };
 }
 
-function notifyBackupUse() {
-  if (hasShownBackupNotice) return;
-  hasShownBackupNotice = true;
-  showToast(
-    "warning",
-    "Taskly is temporarily using its backup API service.",
-    { title: "API failover", duration: 8000 },
-  );
-}
-
 export async function authenticatedFetch(url, options = {}) {
   const headers = await getAuthHeaders();
   let response;
@@ -54,7 +41,6 @@ export async function authenticatedFetch(url, options = {}) {
       {
         primaryUrl: BACKEND_URL,
         backupUrl: BACKUP_BACKEND_URL,
-        onFailover: notifyBackupUse,
       },
     );
   } catch {

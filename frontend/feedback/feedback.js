@@ -93,7 +93,6 @@ form?.addEventListener("submit", async (event) => {
       {
         primaryUrl: BACKEND_URL,
         backupUrl: BACKUP_BACKEND_URL,
-        onFailover: () => showStatus("Primary service unavailable; using backup API.", "pending"),
       },
     );
 

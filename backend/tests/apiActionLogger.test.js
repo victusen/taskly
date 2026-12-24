@@ -33,20 +33,12 @@ test("logs authenticated API action context without query strings or request bod
     duration_ms: 13,
     user_id: "user-123",
     user_email: "person@example.com",
-    project_id: "project-123",
-    schedule_id: null,
-    connection_id: null,
-    spreadsheet_id: null,
-    connected_account_email: null,
-    invitation_id: null,
-    invitation_ids: null,
-    membership_id: null,
     client_ip: "203.0.113.8",
     country: { code: "NG", name: "Nigeria", source: "cf-ipcountry" },
   });
 });
 
-test("logs invitation actions with project and membership IDs without exposing the token", () => {
+test("logs invitation actions without resource IDs or invitation tokens", () => {
   const log = buildApiActionLog({
     method: "DELETE",
     path: "/api/invitations/projects/project-123/members/membership-456",
@@ -64,12 +56,22 @@ test("logs invitation actions with project and membership IDs without exposing t
   }, 200, 4, timestamp);
 
   assert.equal(log.action, "project.member.remove");
-  assert.equal(log.project_id, "project-123");
-  assert.equal(log.membership_id, "membership-456");
+  for (const field of [
+    "project_id",
+    "schedule_id",
+    "connection_id",
+    "spreadsheet_id",
+    "connected_account_email",
+    "invitation_id",
+    "invitation_ids",
+    "membership_id",
+  ]) {
+    assert.equal(field in log, false, `${field} should not be logged`);
+  }
   assert.doesNotMatch(JSON.stringify(log), /secret-invitation-token/);
 });
 
-test("logs unauthenticated failures and extracts schedule IDs from the request path", () => {
+test("logs unauthenticated failures without extracting resource IDs from the request path", () => {
   const log = buildApiActionLog({
     method: "PATCH",
     path: "/api/schedules/schedule-123",
@@ -83,10 +85,10 @@ test("logs unauthenticated failures and extracts schedule IDs from the request p
   assert.equal(log.outcome, "failure");
   assert.equal(log.user_id, "unauthenticated");
   assert.equal(log.user_email, null);
-  assert.equal(log.schedule_id, "schedule-123");
-  assert.equal(log.spreadsheet_id, null);
   assert.equal(log.country, null);
-  assert.equal(log.connected_account_email, null);
+  assert.equal("schedule_id" in log, false);
+  assert.equal("spreadsheet_id" in log, false);
+  assert.equal("connected_account_email" in log, false);
 });
 
 test("logs the page location without retaining URL query parameters", () => {
@@ -284,10 +286,10 @@ test("uses action context supplied by OAuth callbacks", () => {
   assert.equal(log.outcome, "failure");
   assert.equal(log.result_code, "missing_drive_scope");
   assert.equal(log.user_id, "user-123");
-  assert.equal(log.project_id, "project-123");
+  assert.equal("project_id" in log, false);
 });
 
-test("captures created schedule IDs without logging response data", () => {
+test("does not log created schedule IDs or response data", () => {
   const req = {
     method: "POST",
     path: "/api/schedules",
@@ -321,12 +323,11 @@ test("captures created schedule IDs without logging response data", () => {
   }
 
   assert.equal(entries.length, 1);
-  assert.match(entries[0], /"schedule_id":"schedule-123"/);
-  assert.match(entries[0], /"project_id":"project-123"/);
+  assert.doesNotMatch(entries[0], /schedule-123|project-123/);
   assert.doesNotMatch(entries[0], /private email content/);
 });
 
-test("captures a newly created project ID", () => {
+test("does not log a newly created project ID", () => {
   const req = {
     method: "POST",
     path: "/api/projects",
@@ -355,7 +356,7 @@ test("captures a newly created project ID", () => {
     console.info = originalInfo;
   }
 
-  assert.match(entries[0], /"project_id":"project-123"/);
+  assert.doesNotMatch(entries[0], /project-123/);
 });
 
 test("records application-level failures by response code without logging messages", () => {

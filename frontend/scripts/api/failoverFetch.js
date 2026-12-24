@@ -44,9 +44,7 @@ async function requestBackup({
   backupUrl,
   reason,
   fetchImpl,
-  onFailover,
 }) {
-  onFailover?.(reason);
   try {
     const response = await fetchImpl(
       requestUrl(backupUrl, path),
@@ -83,7 +81,6 @@ export async function fetchWithBackendFailover(
     primaryUrl,
     backupUrl,
     fetchImpl = globalThis.fetch,
-    onFailover,
   } = {},
 ) {
   if (typeof fetchImpl !== "function") {
@@ -108,7 +105,6 @@ export async function fetchWithBackendFailover(
         backupUrl,
         reason: health.reason,
         fetchImpl,
-        onFailover,
       });
     }
 
@@ -127,7 +123,6 @@ export async function fetchWithBackendFailover(
       backupUrl,
       reason: "network_error",
       fetchImpl,
-      onFailover,
     });
   }
 
@@ -142,7 +137,6 @@ export async function fetchWithBackendFailover(
       backupUrl,
       reason: `http_${response.status}`,
       fetchImpl,
-      onFailover,
     });
   }
 
